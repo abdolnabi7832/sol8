@@ -193,15 +193,18 @@ class TestAutonomousBespokeSystem(unittest.TestCase):
     def test_m15_london_orb_eurusd_and_news_lock_and_dedup(self):
         self.engine.mtf["D1"] = {"EURUSD": make_d1_bars(240, base=1.0800, step=0.0001)}
         self.engine.mtf["M15"] = {"EURUSD": make_intraday_m15_london_breakout()}
+        eur_m15_cfg = {"tf": "M15", "arch": "VOL_BREAKOUT_ORB", "sess": "LONDON", "macro": "NONE", "vol_gate": "NONE", "mgmt": "TIGHT_BE080_TRAIL115", "sl_m": 1.6, "tp_m": 3.0, "max_hold": 80, "desc": "Test M15 ORB"}
 
         # News lock blocks execution
-        with patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
+        with patch.dict("strategy_playbook.PAIR_PLAYBOOK", {"EURUSD": eur_m15_cfg}), \
+             patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
              patch.object(self.trader, "_fetch_java_context", return_value=({"EURUSD": 2.5}, {"EUR": 3.5, "USD": 2.0}, {"USD"}, {})):
             self.trader.evaluate_and_trade_once(force=True)
             self.assertEqual(len(self.engine.orders), 0)
 
         # Without News Lock -> opens 0.01 BUY on M15 London ORB, then blocks duplicate!
-        with patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
+        with patch.dict("strategy_playbook.PAIR_PLAYBOOK", {"EURUSD": eur_m15_cfg}), \
+             patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
              patch.object(self.trader, "_fetch_java_context", return_value=({"EURUSD": 2.5}, {"EUR": 3.5, "USD": 2.0}, set(), {})):
             self.trader.evaluate_and_trade_once(force=True)
             self.assertEqual(len(self.engine.orders), 1)
@@ -225,20 +228,18 @@ class TestAutonomousBespokeSystem(unittest.TestCase):
             dt = t0 + datetime.timedelta(minutes=15 * i)
             p += 0.005
             usdjpy_m15.append({"time": dt.strftime("%Y-%m-%d %H:%M"), "date": dt.strftime("%Y-%m-%d %H:%M"), "open": p - 0.02, "high": p + 0.03, "low": p - 0.03, "close": p, "volume": 2000})
-        # Final day London 08..12 box high = 153.50, then bar[-2] 14:00 NY sweeps 153.85 and closes back at 153.35 with RVOL > 1.2!
         usdjpy_m15 = usdjpy_m15[:-12]
         seq = [
             (8, 0, 153.10, 153.50, 153.00, 153.35, 2200),
             (10, 0, 153.35, 153.45, 153.15, 153.25, 2100),
             (13, 0, 153.25, 153.40, 153.10, 153.20, 2300),
-            (14, 0, 153.30, 153.85, 153.25, 153.35, 4500),  # bar[-2]: Sweeps >153.50, strong bearish rejection close in bottom 25%!
+            (14, 0, 153.30, 153.85, 153.25, 153.35, 4500),
             (14, 15, 153.34, 153.38, 153.28, 153.32, 2400),
         ]
         for hr, mn, o, h, l, c, vol in seq:
             dt = datetime.datetime.combine(today, datetime.time(hr, mn))
             usdjpy_m15.append({"time": dt.strftime("%Y-%m-%d %H:%M"), "date": dt.strftime("%Y-%m-%d %H:%M"), "open": o, "high": h, "low": l, "close": c, "volume": vol})
 
-        # Huge volatility bars for AUDNZD/EURCHF to trigger $6.50 micro cap / correlation cap cleanly
         self.engine.mtf["M15"] = {"USDJPY": usdjpy_m15}
         self.engine.mtf["H1"] = {
             "AUDNZD": make_d1_bars(240, base=1.0800, step=0.0001, oversold_end=True, move_step=0.0150),
@@ -247,7 +248,10 @@ class TestAutonomousBespokeSystem(unittest.TestCase):
             "USDJPY": make_d1_bars(240, base=152.00, step=0.01),
             "AUDNZD": make_d1_bars(240, base=1.0800, step=0.0001, oversold_end=True, move_step=0.0150),
         }
-        with patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
+        vsa_jpy = {"tf": "M15", "arch": "VSA_STOP_HUNT", "sess": "NY", "macro": "SHOCK_GUARD", "vol_gate": "NONE", "mgmt": "TIGHT_BE080_TRAIL115", "sl_m": 1.5, "tp_m": 2.6, "max_hold": 64, "desc": "Test VSA"}
+        fade_aud = {"tf": "H1", "arch": "EXTREME_FADE", "sess": "ALL", "macro": "NONE", "vol_gate": "NONE", "mgmt": "PURE_FIXED", "sl_m": 1.5, "tp_m": 2.4, "max_hold": 48, "desc": "Test Fade"}
+        with patch.dict("strategy_playbook.PAIR_PLAYBOOK", {"USDJPY": vsa_jpy, "AUDNZD": fade_aud}), \
+             patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
              patch.object(self.trader, "_fetch_java_context", return_value=({"USDJPY": -2.0, "AUDNZD": 1.0}, {"USD": 3.75, "JPY": 0.75, "AUD": 3.6, "NZD": 2.25}, set(), {})):
             self.trader.evaluate_and_trade_once(force=True)
         syms = [o["symbol"] for o in self.engine.orders]
@@ -337,6 +341,49 @@ class TestAutonomousBespokeSystem(unittest.TestCase):
             self.assertTrue(ok)
             self.assertEqual(acc.login, 999888)
             self.assertEqual(acc.server, "Live-2")
+
+    def test_v74_dual_macro_d1_and_partial_tp1(self):
+        from strategy_playbook import PAIR_PLAYBOOK, evaluate_bespoke_signal
+        # 1. All 28 pairs in live playbook use zero-leakage D1 DUAL_MACRO_D1 MICRO_D1_135_TP1
+        self.assertEqual(PAIR_PLAYBOOK["EURUSD"]["arch"], "DUAL_MACRO_D1")
+        self.assertEqual(PAIR_PLAYBOOK["EURUSD"]["tf"], "D1")
+        d1_bars = make_d1_bars(240, base=1.1000, step=-0.0004, oversold_end=True, move_step=0.0025)
+        ind = compute_full_indicators(d1_bars)
+        sig = evaluate_bespoke_signal("EURUSD", PAIR_PLAYBOOK["EURUSD"], ind, ind, macro_delta=0.5, carry_diff=0.0, chg_diff=0.0)
+        self.assertIsNotNone(sig)
+        self.assertEqual(sig["action"], "BUY")
+        self.assertEqual(sig["tp1_r"], 0.90)
+        self.assertEqual(sig["tp1_frac"], 0.50)
+
+        # 2. Verify Partial TP1 triggers at >= +0.90R ONLY when volume >= 0.02L ($1,000+ / compounded), skipping 0.01L ($100)
+        import mt5_cockpit_daemon as mcd
+        eng = mcd.MT5CockpitEngine.__new__(mcd.MT5CockpitEngine)
+        eng.use_wine_bridge = False
+        eng.is_cloud_mode = False
+        eng.managed_positions_state = {}
+        eng.event_logs = []
+        eng.autonomous_trader = self.trader
+        partial_calls = []; mod_calls = []
+        eng.close_partial_position = lambda t, fraction=0.5, reason="": partial_calls.append((t, fraction)) or {"success": True}
+        eng._modify_position_sltp = lambda t, s, sl, tp: mod_calls.append((t, s, sl, tp)) or True
+        eng.log_event = lambda msg: eng.event_logs.append(msg)
+
+        self.trader.state["position_meta"]["88001"] = {
+            "pair": "EURUSD", "direction": "BUY", "sl_pips": 40.0,
+            "be_r": 0.78, "be_lock_r": 0.15, "trail_r": 1.15, "trail_dist_r": 0.35, "tp1_r": 0.90, "tp1_frac": 0.50,
+        }
+        self.trader.state["position_meta"]["88002"] = dict(self.trader.state["position_meta"]["88001"])
+
+        # 0.01L ($100 account): NO partial close allowed, but BE locks +0.15R!
+        eng._manage_open_position_risk(88001, {"ticket": 88001, "symbol": "EURUSD", "type": "BUY", "volume": 0.01, "open_price": 1.10000, "current_price": 1.10380, "sl": 1.09600, "tp": 1.10640, "pips_profit": 38.0})
+        self.assertEqual(len(partial_calls), 0)
+        self.assertEqual(len(mod_calls), 1)
+
+        # 0.04L ($1,000 account): Banks 50% Partial TP1 at +0.95R >= 0.90R AND locks BE!
+        eng._manage_open_position_risk(88002, {"ticket": 88002, "symbol": "EURUSD", "type": "BUY", "volume": 0.04, "open_price": 1.10000, "current_price": 1.10380, "sl": 1.09600, "tp": 1.10640, "pips_profit": 38.0})
+        self.assertEqual(partial_calls, [(88002, 0.50)])
+        self.assertTrue(eng.managed_positions_state[88002]["tp1_banked"])
+        self.assertTrue(eng.managed_positions_state[88002]["be_set"])
 
 
 if __name__ == "__main__":

@@ -1932,6 +1932,62 @@ class MT5CockpitEngine:
         threading.Thread(target=self.handle_closed_trade_alert, args=(ticket, pos, close_price, reason, net_pnl), daemon=True).start()
         return {"success": True, "profit": net_pnl, "pips": round(pips, 1)}
 
+    def close_partial_position(self, ticket: int, fraction: float = 0.50, reason: str = "TP1-Partial") -> dict:
+        """Closes a fractional slice of an open position (when volume >= 0.02L) without removing tracking state."""
+        if self.use_wine_bridge:
+            if not self.wine_bridge_ok:
+                self.try_attach_wine_mt5(force=True)
+            if not self.wine_bridge_ok:
+                return {"success": False, "error": "Wine MT5 bridge is offline"}
+            res = wine_bridge_post(
+                "/close",
+                {"ticket": int(ticket), "fraction": float(fraction), "magic": int(self.magic_number), "comment": "QuantFX-TP1"},
+                timeout=20.0,
+            )
+            if not res or not res.get("success"):
+                return {"success": False, "error": (res or {}).get("error") or "Partial close failed"}
+            self.log_event(f"💰 Partial TP1 ({fraction*100:.0f}%) banked on Wine MT5 #{ticket} @ {res.get('close_price')}")
+            return {"success": True, "ticket": int(ticket), "close_price": float(res.get("close_price", 0.0))}
+
+        if not self.ensure_connected():
+            return {"success": False, "error": "MT5 Not Initialized"}
+
+        if not getattr(self, "is_cloud_mode", False) and HAS_MT5_LIB and mt5:
+            try:
+                positions = mt5.positions_get(ticket=ticket)
+                if not positions:
+                    return {"success": False, "error": f"Position #{ticket} not found"}
+                pos = positions[0]._asdict()
+                vol = float(pos.get("volume", 0.0))
+                part_vol = round(vol * fraction, 2)
+                if part_vol < 0.01 or round(vol - part_vol, 2) < 0.01:
+                    return {"success": False, "error": f"Volume {vol} too small for partial close"}
+                sym = str(pos["symbol"])
+                is_buy = int(pos.get("type", 0)) == 0
+                tick = mt5.symbol_info_tick(sym)
+                if not tick:
+                    return {"success": False, "error": f"No live tick for {sym}"}
+                close_px = float(tick.bid if is_buy else tick.ask)
+                req = {
+                    "action": int(mt5.TRADE_ACTION_DEAL),
+                    "position": int(ticket),
+                    "symbol": sym,
+                    "volume": float(part_vol),
+                    "type": int(mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY),
+                    "price": close_px,
+                    "deviation": 20,
+                    "magic": int(self.magic_number),
+                    "comment": "QuantFX-TP1",
+                    "type_time": int(mt5.ORDER_TIME_GTC),
+                    "type_filling": int(mt5.ORDER_FILLING_IOC),
+                }
+                self._mt5_order_send(req)
+                self.log_event(f"💰 Partial TP1 ({part_vol}L / {vol}L) banked on #{ticket} ({sym}) @ {close_px}")
+                return {"success": True, "ticket": int(ticket), "close_price": close_px, "closed_volume": part_vol}
+            except Exception as ex:
+                return {"success": False, "error": str(ex)}
+        return {"success": False, "error": "Cloud local mode unavailable"}
+
     def handle_closed_trade_alert(self, ticket: int, pos_data: dict, close_price: float, reason: str, net_pnl: float = None):
         try:
             symbol = pos_data.get("symbol", "EURUSD")
@@ -2150,13 +2206,27 @@ class MT5CockpitEngine:
             if cur_tp > 0 and not meta.get("tp_price"):
                 meta["tp_price"] = round(cur_tp, digits)
 
-        be_r = float((meta or {}).get("be_r", 0.95))
+        be_r = float((meta or {}).get("be_r", 0.78))
         be_lock_r = float((meta or {}).get("be_lock_r", 0.15))
-        trail_r = float((meta or {}).get("trail_r", 1.35))
-        trail_dist_r = float((meta or {}).get("trail_dist_r", 0.45))
+        trail_r = float((meta or {}).get("trail_r", 1.15))
+        trail_dist_r = float((meta or {}).get("trail_dist_r", 0.35))
+        tp1_r = float((meta or {}).get("tp1_r", 0.90))
+        tp1_frac = float((meta or {}).get("tp1_frac", 0.50))
+        pos_vol = float(p_data.get("volume") or 0.01)
 
         if be_r >= 50.0:
             return  # PURE_FIXED strategy exits cleanly at TP/SL/MaxHold
+
+        # Stage 2a: Bank Partial TP1 (e.g. 50% at +0.90R) whenever lot size >= 0.02L (Standard/Compounded Accounts)
+        if tp1_r < 50.0 and tp1_frac > 0.0 and pos_vol >= 0.02 and not st.get("tp1_banked") and cur_r >= tp1_r:
+            part_vol = round(pos_vol * tp1_frac, 2)
+            if part_vol >= 0.01 and round(pos_vol - part_vol, 2) >= 0.01:
+                pres = self.close_partial_position(ticket, fraction=tp1_frac, reason=f"TP1 +{tp1_r:.2f}R")
+                if pres.get("success"):
+                    st["tp1_banked"] = True
+                    if meta:
+                        meta["tp1_banked"] = True
+                        self.autonomous_trader._save_state()
 
         desired_sl = None
         stage_tag = None
@@ -2168,7 +2238,7 @@ class MT5CockpitEngine:
                 desired_sl = cand_sl; stage_tag = f"TRAIL +{trail_offset_r:.2f}R"
             elif (not is_buy) and (cur_sl <= 0 or cand_sl <= cur_sl - step_min) and cand_sl > cur_px + 3 * pip_unit:
                 desired_sl = cand_sl; stage_tag = f"TRAIL +{trail_offset_r:.2f}R"
-        elif st["mfe_r"] >= be_r and not st.get("be_set"):
+        elif (st["mfe_r"] >= be_r or st.get("tp1_banked")) and not st.get("be_set"):
             cand_sl = round(open_px + (be_lock_r * sl_dist if is_buy else -be_lock_r * sl_dist), digits)
             if is_buy and (cur_sl <= 0 or cand_sl > cur_sl) and cand_sl < cur_px - 2 * pip_unit:
                 desired_sl = cand_sl; stage_tag = f"BE_LOCK +{be_lock_r:.2f}R"

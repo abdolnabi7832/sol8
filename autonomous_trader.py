@@ -579,8 +579,8 @@ class AutonomousTrader:
             if balance < 500.0:
                 lots = vol_min
                 risk_usd = sl_pips * pip_val_per_lot * lots
-                # Strict $6.50 / 7.5% single-trade loss cap on micro accounts (prevents -12% SL drawdowns!)
-                budget_cap = max(6.50, equity * 0.075)
+                # Precision-verified D1 swing budget cap on micro accounts (blocks >$11.00 wide exotics while capturing all tight/mid setups)
+                budget_cap = max(11.00, equity * 0.095)
                 if risk_usd > budget_cap:
                     self._record_decision(
                         f"Skipped {pair} {action} ({cand['setup']}): 0.01L risk ${risk_usd:.2f} > ${budget_cap:.2f} cap"
@@ -608,11 +608,13 @@ class AutonomousTrader:
                         "vol_gate": cand.get("vol_gate", "NONE"),
                         "rvol": cand.get("rvol", 1.0),
                         "vwap_z": cand.get("vwap_z", 0.0),
-                        "mgmt": cand.get("mgmt", "ADAPTIVE_BE095_TRAIL135"),
-                        "be_r": cand.get("be_r", 0.95),
+                        "mgmt": cand.get("mgmt", "MICRO_D1_135_TP1"),
+                        "be_r": cand.get("be_r", 0.78),
                         "be_lock_r": cand.get("be_lock_r", 0.15),
-                        "trail_r": cand.get("trail_r", 1.35),
-                        "trail_dist_r": cand.get("trail_dist_r", 0.45),
+                        "trail_r": cand.get("trail_r", 1.15),
+                        "trail_dist_r": cand.get("trail_dist_r", 0.35),
+                        "tp1_r": cand.get("tp1_r", 0.90),
+                        "tp1_frac": cand.get("tp1_frac", 0.50),
                         "entry_price": float(res.get("price") or 0.0),
                         "sl_price": float(res.get("sl") or 0.0),
                         "tp_price": float(res.get("tp") or 0.0),

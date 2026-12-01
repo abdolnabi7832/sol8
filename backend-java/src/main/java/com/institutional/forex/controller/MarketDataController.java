@@ -114,7 +114,7 @@ public class MarketDataController {
                     Map<String, Object> candlesMap = (Map<String, Object>) data.get(mapKey);
                     if (candlesMap != null && candlesMap.containsKey(pair.toUpperCase())) {
                         Object listObj = candlesMap.get(pair.toUpperCase());
-                        if (listObj instanceof java.util.List<?> list && !list.isEmpty() && list.size() >= Math.min(count, 250)) {
+                        if (listObj instanceof java.util.List<?> list && !list.isEmpty() && list.size() >= Math.min(count, 1000)) {
                             int from = Math.max(0, list.size() - count);
                             return ResponseEntity.ok(list.subList(from, list.size()));
                         }
@@ -129,7 +129,7 @@ public class MarketDataController {
                     + "&timeframe=" + timeframe.toUpperCase() + "&count=" + count;
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(daemonUrl))
-                    .timeout(Duration.ofSeconds(4))
+                    .timeout(Duration.ofSeconds(8))
                     .GET()
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
