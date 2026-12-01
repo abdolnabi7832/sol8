@@ -74,7 +74,7 @@
         },
 
         initDefaultStatuses() {
-            const nowStr = new Date().toLocaleTimeString('en-US', { hour12: false });
+            const nowStr = new Date().toLocaleTimeString('en-US', { hour12: false, timeZone: 'UTC' });
             this.currencies.forEach(c => {
                 const list = (window._fxSuite && window._fxSuite.state.macroData[c.code]) || [];
                 const count = list.length || 42;
@@ -99,7 +99,7 @@
                     return;
                 }
                 const diffSec = Math.max(0, Math.floor((Date.now() - this.lastSyncTimestamp) / 1000));
-                const timeFormatted = new Date(this.lastSyncTimestamp).toLocaleTimeString('en-US', { hour12: false });
+                const timeFormatted = new Date(this.lastSyncTimestamp).toLocaleTimeString('en-US', { hour12: false, timeZone: 'UTC' });
                 if (diffSec < 60) {
                     this.elElapsed.textContent = `Last Synced: ${diffSec}s ago (${timeFormatted} UTC)`;
                 } else {
@@ -143,7 +143,7 @@
                     status: 'SYNCED',
                     indicatorsCount: list.length || 42,
                     totalExpected: 42,
-                    lastChecked: new Date().toLocaleTimeString('en-US', { hour12: false }),
+                    lastChecked: new Date().toLocaleTimeString('en-US', { hour12: false, timeZone: 'UTC' }),
                     freshness: '100% Up-To-Date'
                 };
                 this.appendLog('SYNC', `[${currentPct}%] Extracted ${list.length || 42}/42 indicators & MMM/yy reference dates for ${c.code}.`);
@@ -151,8 +151,15 @@
                 this.renderCcyCards();
             }
 
+            if (!isSilentStartup) {
+                try {
+                    await fetch('/api/v1/scraper/sync-all', { method: 'POST' });
+                    await this.sleep(1500);
+                } catch (syncErr) {}
+            }
+
             try {
-                const resp = await fetch('/api/v1/bootstrap', { method: 'GET', headers: { 'Accept': 'application/json' } });
+                const resp = await fetch('/api/v1/bootstrap', { method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' } });
                 if (resp.ok) {
                     const data = await resp.json();
                     this.processIncomingBootstrapDiff(data);
@@ -198,7 +205,12 @@
 
         processIncomingBootstrapDiff(newData) {
             if (!newData || !newData.macroIndicatorsByCurrency) return;
-            if (window._fxSuite && window._fxSuite.recalculateAll) {
+            if (window._fxSuite && window._fxSuite.applyBootstrapData) {
+                window._fxSuite.applyBootstrapData(newData);
+                if (window._fxSuite.events) {
+                    window._fxSuite.events.emit('state:updated', window._fxSuite.state);
+                }
+            } else if (window._fxSuite && window._fxSuite.recalculateAll) {
                 window._fxSuite.recalculateAll();
             }
         },
@@ -271,7 +283,7 @@
         },
 
         appendLog(level, message) {
-            const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
+            const ts = new Date().toLocaleTimeString('en-US', { hour12: false, timeZone: 'UTC' });
             this.consoleLogs.push({ ts, level, message });
             if (this.consoleLogs.length > 60) this.consoleLogs.shift();
             this.renderConsole();

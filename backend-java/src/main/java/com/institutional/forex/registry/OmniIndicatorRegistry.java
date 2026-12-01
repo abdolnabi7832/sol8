@@ -92,10 +92,10 @@ public class OmniIndicatorRegistry {
                         "overnight call rate", "secured overnight financing rate", "euro short term rate")));
 
         register(new IndicatorSpec(1, "Money", "Deposit Interest Rate", 0.12, Frequency.MONTHLY, 2.0, "%",
-                List.of("deposit interest rate", "overnight reverse repo", "standing deposit facility")));
+                List.of("deposit interest rate", "standing deposit facility")));
 
         register(new IndicatorSpec(1, "Money", "Bank Lending Rate", 0.10, Frequency.MONTHLY, 4.5, "%",
-                List.of("bank lending rate", "lending rate", "prime lending rate", "bank bill swap rate")));
+                List.of("bank lending rate", "lending rate", "prime lending rate")));
 
         register(new IndicatorSpec(1, "Money", "M1 MoM", 0.10, Frequency.MONTHLY, 0.2, "%",
                 List.of("money supply m1", "m1 money supply mom", "m1 money supply", "m1 mom", "m1 annual change")));
@@ -105,7 +105,7 @@ public class OmniIndicatorRegistry {
 
         register(new IndicatorSpec(1, "Money", "CB Balance Sheet YoY", 0.12, Frequency.MONTHLY, 0.0, "%",
                 List.of("central bank balance sheet", "fed balance sheet", "central bank balance sheet yoy",
-                        "boj balance sheet", "ecb balance sheet", "balance sheet yoy", "banks balance sheet")));
+                        "boj balance sheet", "ecb balance sheet", "balance sheet yoy")));
 
         // ================= PILLAR 2: PRICES & INFLATION (8 Indicators, Sum Weight = 1.00) =================
         register(new IndicatorSpec(2, "Prices", "CPI YoY", 0.24, Frequency.MONTHLY, 2.0, "%",
@@ -134,7 +134,7 @@ public class OmniIndicatorRegistry {
                         "dmp 1y cpi expectations", "inflation expectations 3y", "inflation expectations 5y")));
 
         register(new IndicatorSpec(2, "Prices", "Services Inflation", 0.08, Frequency.MONTHLY, 2.5, "%",
-                List.of("services inflation", "rent inflation", "food inflation", "gdp deflator", "services producer price index yoy")));
+                List.of("services inflation", "rent inflation", "services producer price index yoy")));
 
         // ================= PILLAR 3: GDP, GROWTH & BUSINESS (9 Indicators, Sum Weight = 1.00) =================
         register(new IndicatorSpec(3, "GDP & Business", "GDP Growth YoY", 0.22, Frequency.QUARTERLY, 2.0, "%",
@@ -148,7 +148,7 @@ public class OmniIndicatorRegistry {
         register(new IndicatorSpec(3, "GDP & Business", "Manufacturing PMI", 0.12, Frequency.MONTHLY, 50.0, "Index",
                 List.of("manufacturing pmi", "ism manufacturing pmi", "s&p global manufacturing pmi",
                         "hcob manufacturing pmi", "jibun bank manufacturing pmi", "judo bank manufacturing pmi",
-                        "ivey pmi", "ism manufacturing index", "manufacturing pmi flash")));
+                        "ism manufacturing index", "manufacturing pmi flash")));
 
         register(new IndicatorSpec(3, "GDP & Business", "Services PMI", 0.14, Frequency.MONTHLY, 50.0, "Index",
                 List.of("services pmi", "ism services pmi", "s&p global services pmi",
@@ -160,17 +160,17 @@ public class OmniIndicatorRegistry {
                         "jibun bank composite pmi", "composite pmi flash")));
 
         register(new IndicatorSpec(3, "GDP & Business", "Business Confidence", 0.08, Frequency.MONTHLY, 50.0, "Index",
-                List.of("business confidence", "zew economic sentiment index", "tankan large manufacturing outlook",
+                List.of("business confidence", "ivey pmi", "zew economic sentiment index", "tankan large manufacturing outlook",
                         "nfib business optimism index", "reuters tankan index", "business climate indicator")));
 
         register(new IndicatorSpec(3, "GDP & Business", "Industrial Production YoY", 0.07, Frequency.MONTHLY, 1.5, "%",
                 List.of("industrial production", "industrial production yoy", "manufacturing production", "industrial production mom")));
 
         register(new IndicatorSpec(3, "GDP & Business", "Capacity Utilization", 0.06, Frequency.MONTHLY, 78.0, "%",
-                List.of("capacity utilization", "durable goods orders", "factory orders", "machinery orders")));
+                List.of("capacity utilization")));
 
         register(new IndicatorSpec(3, "GDP & Business", "Leading Economic Index", 0.05, Frequency.MONTHLY, 100.0, "Index",
-                List.of("leading economic index", "composite leading indicator", "coincident index", "weekly economic index")));
+                List.of("leading economic index", "composite leading indicator", "coincident index")));
 
         // ================= PILLAR 4: LABOUR MARKET & WAGES (7 Indicators, Sum Weight = 1.00) =================
         register(new IndicatorSpec(4, "Labour", "Unemployment Rate", 0.26, Frequency.MONTHLY, 4.0, "%",
@@ -182,17 +182,16 @@ public class OmniIndicatorRegistry {
 
         register(new IndicatorSpec(4, "Labour", "Wage Growth YoY", 0.18, Frequency.MONTHLY, 3.0, "%",
                 List.of("wage growth", "wage growth yoy", "average hourly earnings yoy",
-                        "wages yoy", "labour cost index", "regular pay yoy", "employment cost index yoy",
-                        "average hourly earnings", "negotiated wage growth")));
+                        "wages yoy", "regular pay yoy", "employment cost index yoy", "negotiated wage growth")));
 
         register(new IndicatorSpec(4, "Labour", "Labor Force Participation Rate", 0.10, Frequency.MONTHLY, 63.0, "%",
                 List.of("labor force participation rate", "participation rate", "inactivity rate")));
 
         register(new IndicatorSpec(4, "Labour", "Employment Rate", 0.10, Frequency.MONTHLY, 62.0, "%",
-                List.of("employment rate", "employed persons", "full time employment")));
+                List.of("employment rate")));
 
         register(new IndicatorSpec(4, "Labour", "Job Vacancies", 0.08, Frequency.MONTHLY, 500.0, "K",
-                List.of("job vacancies", "job offers", "initial jobless claims", "jobs to applications ratio", "job vacancy rate")));
+                List.of("job vacancies", "job offers", "job vacancy rate")));
 
         register(new IndicatorSpec(4, "Labour", "Youth Unemployment Rate", 0.06, Frequency.MONTHLY, 10.0, "%",
                 List.of("youth unemployment rate", "long term unemployment rate", "u6 unemployment rate")));
@@ -202,10 +201,10 @@ public class OmniIndicatorRegistry {
                 List.of("balance of trade", "trade balance", "goods trade balance", "trade balance goods")));
 
         register(new IndicatorSpec(5, "Trade", "Current Account to GDP", 0.26, Frequency.QUARTERLY, -1.0, "%",
-                List.of("current account to gdp", "current account balance", "current account % of gdp", "current account / gdp")));
+                List.of("current account to gdp", "current account % of gdp", "current account percent of gdp", "current account / gdp")));
 
         register(new IndicatorSpec(5, "Trade", "Terms of Trade", 0.16, Frequency.QUARTERLY, 100.0, "Index",
-                List.of("terms of trade", "capital flows", "foreign direct investment", "global dairy trade price index")));
+                List.of("terms of trade")));
 
         register(new IndicatorSpec(5, "Trade", "Government Debt to GDP", 0.15, Frequency.QUARTERLY, 60.0, "%",
                 List.of("government debt to gdp", "public sector net debt to gdp", "debt to gdp")));
@@ -220,21 +219,19 @@ public class OmniIndicatorRegistry {
                         "anz roy morgan consumer confidence index", "cb consumer confidence", "economic optimism index")));
 
         register(new IndicatorSpec(6, "Consumer & Housing", "Retail Sales YoY", 0.20, Frequency.MONTHLY, 2.5, "%",
-                List.of("retail sales yoy", "retail sales annual", "retail trade yoy", "household spending", "brc retail sales monitor yoy")));
+                List.of("retail sales yoy", "retail sales annual", "retail trade yoy", "brc retail sales monitor yoy")));
 
         register(new IndicatorSpec(6, "Consumer & Housing", "Retail Sales MoM", 0.14, Frequency.MONTHLY, 0.3, "%",
-                List.of("retail sales mom", "retail sales", "retail sales ex autos", "household spending mom", "personal spending")));
+                List.of("retail sales mom", "retail sales", "retail sales ex autos", "household spending mom")));
 
         register(new IndicatorSpec(6, "Consumer & Housing", "Building Permits MoM", 0.14, Frequency.MONTHLY, 0.0, "%",
-                List.of("building permits mom", "building approvals mom", "housing starts",
-                        "building permits", "building approvals", "housing permits mom", "housing starts yoy")));
+                List.of("building permits mom", "building approvals mom", "housing permits mom", "housing starts mom", "housing starts yoy")));
 
         register(new IndicatorSpec(6, "Consumer & Housing", "House Price Index YoY", 0.14, Frequency.MONTHLY, 2.0, "%",
-                List.of("house price index yoy", "residential property prices", "nationwide housing prices yoy",
-                        "corelogic dwelling prices mom", "housing index", "price to rent ratio")));
+                List.of("house price index yoy", "residential property prices", "nationwide housing prices yoy")));
 
         register(new IndicatorSpec(6, "Consumer & Housing", "Personal Savings Rate", 0.14, Frequency.QUARTERLY, 5.0, "%",
-                List.of("personal savings", "households debt to gdp", "private sector credit", "consumer credit")));
+                List.of("personal savings", "personal savings rate")));
     }
 
     private static void register(IndicatorSpec spec) {
@@ -259,15 +256,27 @@ public class OmniIndicatorRegistry {
             }
         }
 
-        // Disambiguation for Trade & Fiscal
-        if (normalized.contains("current account to gdp") || normalized.contains("current account of gdp")) {
-            return "Current Account to GDP";
+        // Disambiguate level-only or conflicting MoM/housing series
+        if (normalized.equals("gdp") || normalized.equals("cpi") || normalized.equals("cpi s a")
+                || normalized.equals("current account") || normalized.equals("building permits")
+                || normalized.equals("housing starts") || normalized.contains("cfnai")
+                || normalized.contains("corelogic") || normalized.contains("real earnings")
+                || normalized.contains("household spending")) {
+            return null;
         }
-        if (normalized.equals("current account")) {
+        if (normalized.contains("industrial production") && normalized.contains("mom")) {
+            return null;
+        }
+
+        // Disambiguation for Trade & Fiscal
+        if (normalized.contains("current account to gdp") || normalized.contains("current account of gdp")
+                || normalized.contains("current account percent of gdp")) {
             return "Current Account to GDP";
         }
         if (normalized.contains("balance of trade") || normalized.contains("trade balance")) {
-            return "Balance of Trade";
+            if (!normalized.contains("contribution")) {
+                return "Balance of Trade";
+            }
         }
         if (normalized.contains("government debt to gdp")) {
             return "Government Debt to GDP";
@@ -338,17 +347,24 @@ public class OmniIndicatorRegistry {
             return "Retail Sales YoY";
         }
 
-        // 3. Match against registered aliases
+        // 3. Match against registered aliases (word/phrase bounded; never match short tokens as reverse substrings)
         for (IndicatorSpec spec : INDICATOR_SPECS) {
             for (String alias : spec.rawAliases()) {
                 String cleanAlias = cleanRawName(alias);
-                if (normalized.equals(cleanAlias) || normalized.contains(cleanAlias) || cleanAlias.contains(normalized)) {
+                if (normalized.equals(cleanAlias) || containsWholePhrase(normalized, cleanAlias)) {
                     return spec.canonicalName();
                 }
             }
         }
 
         return null;
+    }
+
+    private static boolean containsWholePhrase(String haystack, String needle) {
+        if (haystack == null || needle == null || needle.length() < 4) {
+            return false;
+        }
+        return (" " + haystack + " ").contains(" " + needle + " ");
     }
 
     /**
@@ -377,6 +393,9 @@ public class OmniIndicatorRegistry {
     public static String cleanRawName(String input) {
         if (input == null) return "";
         return input.toLowerCase()
+                .replaceAll("\\bm/m\\b", "mom")
+                .replaceAll("\\by/y\\b", "yoy")
+                .replaceAll("\\bq/q\\b", "qoq")
                 .replaceAll("[^a-z0-9\\s]", " ")
                 .replaceAll("\\s+", " ")
                 .trim();

@@ -147,6 +147,7 @@
 
             const kd = scoreObj.keyDates || {};
             const asOfVal = state.asOfDate || '';
+            const todayUtc = new Date().toISOString().slice(0, 10);
 
             this.mountPoint.innerHTML = `
                 <div class="macro-scorer-wrapper" style="display: flex; flex-direction: column; gap: 1.25rem;">
@@ -178,18 +179,18 @@
                             <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
                                 <div style="display: flex; align-items: center; gap: 0.45rem; background: var(--bg-input); padding: 0.35rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-subtle);">
                                     <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Point-in-Time Backtest:</span>
-                                    <input type="date" value="${asOfVal || '2026-11-05'}" min="2026-08-01" max="2026-11-05"
-                                           onchange="MacroScorerPage.setHistoricalAsOfDate(this.value === '2026-11-05' ? null : this.value)"
+                                    <input type="date" value="${asOfVal || todayUtc}" min="2026-08-01" max="${todayUtc}"
+                                           onchange="MacroScorerPage.setHistoricalAsOfDate(this.value === '${todayUtc}' ? null : this.value)"
                                            style="background: transparent; border: none; color: var(--neon-primary); font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; outline: none;" />
                                 </div>
+                                <button class="btn-table-shortcut" onclick="MacroScorerPage.setHistoricalAsOfDate('2026-11-05')">
+                                    Backtest: Nov 05
+                                </button>
                                 <button class="btn-table-shortcut" onclick="MacroScorerPage.setHistoricalAsOfDate('2026-10-15')">
                                     Backtest: Oct 15
                                 </button>
-                                <button class="btn-table-shortcut" onclick="MacroScorerPage.setHistoricalAsOfDate('2026-10-01')">
-                                    Backtest: Oct 01
-                                </button>
                                 <button class="btn-table-shortcut" onclick="MacroScorerPage.resetOverrides()" style="color: var(--neon-warning);">
-                                    Reset to Live (Nov 05)
+                                    Reset to Live (${todayUtc})
                                 </button>
                             </div>
                         </div>
@@ -280,7 +281,7 @@
                         <div class="glass-panel" style="padding: 1.25rem; margin-bottom: 0;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem;">
                                 <span style="font-size: 0.85rem; font-weight: 800; color: #f8fafc;">G8 Relative Macro Strength</span>
-                                <span class="font-mono text-dim" style="font-size: 0.7rem;">As of ${asOfVal || '2026-11-05'}</span>
+                                <span class="font-mono text-dim" style="font-size: 0.7rem;">As of ${asOfVal || todayUtc} (UTC)</span>
                             </div>
                             ${this.renderG8ComparisonSvg(state.currencyScores || {}, ccy)}
                         </div>
@@ -394,9 +395,9 @@
 
         renderKeyDateBadge(label, obj, unit) {
             const val = obj && obj.val !== undefined ? `${obj.val}${unit}` : '--';
-            const period = obj && obj.period ? obj.period : 'Oct/26';
-            const date = obj && obj.date ? obj.date : '2026-10-28';
-            const days = obj && obj.days !== undefined ? `${obj.days}d ago` : '7d ago';
+            const period = obj && obj.period ? obj.period : '--';
+            const date = obj && obj.date ? obj.date : '--';
+            const days = obj && obj.days !== undefined ? `${obj.days}d ago` : '--';
 
             return `
                 <div style="background: rgba(15, 23, 42, 0.65); padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-subtle);">
@@ -1483,13 +1484,14 @@
             const suite = getSuite();
             const rawEvents = (state.calendarEvents && state.calendarEvents.length > 0) ? state.calendarEvents : [];
             const events = (suite && suite.normalizeCalendarEvents) ? suite.normalizeCalendarEvents(rawEvents) : rawEvents;
+            const todayUtc = new Date().toISOString().slice(0, 10);
             const ev = events[this.selectedEventIdx] || events[0] || {
                 currency: 'AUD',
                 eventName: 'Balance of Trade (Goods & Services)',
                 consensus: 0.80,
                 previous: 0.184,
                 impact: 'HIGH',
-                formattedDateTimeUtc: '2026-11-05 · 00:30 UTC'
+                formattedDateTimeUtc: `${todayUtc} · 00:30 UTC`
             };
 
             const ccy = ev.currency || 'USD';
@@ -1522,7 +1524,7 @@
                         </div>
                         <div class="kpi-stat-card">
                             <span class="kpi-label-row">Release Timestamp (UTC)</span>
-                            <div class="kpi-big-value text-white" style="font-size: 1.2rem;">${ev.formattedDateTimeUtc || '2026-11-05 · 13:30 UTC'}</div>
+                            <div class="kpi-big-value text-white" style="font-size: 1.2rem;">${ev.formattedDateTimeUtc || `${todayUtc} · 13:30 UTC`}</div>
                             <div class="kpi-meta-sub">Impact Classification: ${ev.impact || 'HIGH'}</div>
                         </div>
                         <div class="kpi-stat-card">

@@ -8,7 +8,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
@@ -423,9 +428,9 @@ public class OmniMacroSeederAndValidator {
      */
     @Transactional
     public int seedOrHealAll160Indicators() {
-        log.info("[Macro Seeder v3.0] Verifying 336-indicator institutional baseline matrix across G8 currencies...");
+        log.info("[Macro Seeder v3.1] Verifying 336-indicator institutional baseline matrix across G8 currencies...");
         int healedCount = 0;
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
 
         for (String ccy : indicatorRegistry.getSupportedCurrencies()) {
             Map<String, BaselineIndicatorRecord> baselineMap = BASELINE_MATRIX.get(ccy);
@@ -456,10 +461,10 @@ public class OmniMacroSeederAndValidator {
                     healedCount++;
                 } else {
                     entity = opt.get();
-                    // Upgrade legacy placeholder rows or heal nulls
                     boolean isLegacyPlaceholder = "Latest Period".equalsIgnoreCase(entity.getReferencePeriod())
                             || (entity.getReleaseDateRaw() != null && entity.getReleaseDateRaw().startsWith("Official "));
-                    if (isLegacyPlaceholder) {
+                    boolean isUnitCorrupted = isUnitOrScaleCorrupted(entity, base);
+                    if (isLegacyPlaceholder || isUnitCorrupted) {
                         applyBaselineRecord(entity, base, now);
                         needsSave = true;
                         healedCount++;
@@ -475,8 +480,53 @@ public class OmniMacroSeederAndValidator {
             }
         }
 
-        log.info("[Macro Seeder v3.0] Complete. Seeded/Upgraded {} indicator records across 336 institutional series.", healedCount);
+        log.info("[Macro Seeder v3.1] Complete. Seeded/Upgraded {} indicator records across 336 institutional series.", healedCount);
         return healedCount;
+    }
+
+    private boolean isUnitOrScaleCorrupted(MacroIndicatorEntity entity, BaselineIndicatorRecord base) {
+        if (entity.getUnit() != null && !entity.getUnit().trim().isEmpty()
+                && !entity.getUnit().trim().equalsIgnoreCase(base.unit())) {
+            return true;
+        }
+        double sd = Math.max(0.05, base.stdDev());
+        if (entity.getLastValue() != null && Math.abs(entity.getLastValue() - base.target()) / sd > 20.0) {
+            return true;
+        }
+        if (entity.getConsensusValue() != null && Math.abs(entity.getConsensusValue() - base.consensus()) / sd > 15.0) {
+            return true;
+        }
+        if (entity.getPreviousValue() != null && Math.abs(entity.getPreviousValue() - base.target()) / sd > 25.0) {
+            return true;
+        }
+        return false;
+    }
+
+    public static LocalDateTime resolveBaselineReleaseUtc(BaselineIndicatorRecord base, LocalDateTime nowUtc) {
+        LocalDate todayUtc = nowUtc.toLocalDate();
+        try {
+            if (base.referencePeriod() != null && base.referencePeriod().trim().matches("[A-Za-z]{3}/\\d{2}")) {
+                DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MMM/yy", Locale.ENGLISH);
+                YearMonth ym = YearMonth.parse(base.referencePeriod().trim(), fmt);
+                LocalDate periodEnd = ym.atEndOfMonth();
+                int lagDays = 18;
+                String lowerName = base.name() != null ? base.name().toLowerCase() : "";
+                if (base.frequency() == Frequency.DAILY) {
+                    lagDays = 1;
+                } else if (base.frequency() == Frequency.QUARTERLY) {
+                    lagDays = 45;
+                } else if (lowerName.contains("pmi") || lowerName.contains("confidence")
+                        || lowerName.contains("expectations") || lowerName.contains("leading")) {
+                    lagDays = 3;
+                }
+                LocalDate rel = periodEnd.plusDays(lagDays);
+                if (rel.isAfter(todayUtc)) {
+                    rel = !periodEnd.isAfter(todayUtc) ? periodEnd : todayUtc;
+                }
+                return LocalDateTime.of(rel, LocalTime.of(13, 30));
+            }
+        } catch (Exception ignored) {}
+        return nowUtc.minusDays(base.daysAgoReleased());
     }
 
     private void applyBaselineRecord(MacroIndicatorEntity entity, BaselineIndicatorRecord base, LocalDateTime now) {
@@ -492,7 +542,7 @@ public class OmniMacroSeederAndValidator {
         entity.setWeight(base.weight());
         entity.setUnit(base.unit());
         entity.setFrequency(base.frequency());
-        LocalDateTime relUtc = now.minusDays(base.daysAgoReleased());
+        LocalDateTime relUtc = resolveBaselineReleaseUtc(base, now);
         entity.setExactReleaseTimestampUtc(relUtc);
         entity.setNextReleaseTimestampUtc(now.plusDays(base.daysUntilNext()));
         entity.setReleaseDateRaw(relUtc.toLocalDate().toString() + " (" + base.referencePeriod() + ")");

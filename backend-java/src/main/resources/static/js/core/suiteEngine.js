@@ -124,8 +124,8 @@
             const ccy = (ev.currency || 'USD').toUpperCase();
             const name = ev.eventName || ev.title || 'Macro Economic Release';
 
-            // 1. Parse Date YYYY-MM-DD safely
-            let dateStr = '2026-11-05';
+            // 1. Parse Date YYYY-MM-DD safely (default current UTC date, never frozen)
+            let dateStr = new Date().toISOString().slice(0, 10);
             if (typeof ev.eventDateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ev.eventDateStr.trim())) {
                 dateStr = ev.eventDateStr.trim();
             } else if (typeof ev.exactEventTimestampUtc === 'string' && ev.exactEventTimestampUtc.length >= 10) {
@@ -209,10 +209,24 @@
         });
     }
 
+    function parseUtcDate(dateOrIso, fallbackNow = new Date(), isReferencePoint = false) {
+        if (!dateOrIso) return fallbackNow;
+        const s = String(dateOrIso).trim();
+        if (!s) return fallbackNow;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+            return new Date(`${s}${isReferencePoint ? 'T23:59:59Z' : 'T13:30:00Z'}`);
+        }
+        const normalized = (/^\d{4}-\d{2}-\d{2}T/.test(s) && !s.endsWith('Z') && !/[+-]\d{2}:\d{2}$/.test(s))
+            ? `${s}Z`
+            : s;
+        const parsed = new Date(normalized);
+        return isNaN(parsed.getTime()) ? fallbackNow : parsed;
+    }
+
     const MathEngine = {
         calculateTimeDecay(releaseDateIso, frequency, referenceDateIso = null) {
-            const refTime = referenceDateIso ? new Date(referenceDateIso) : new Date('2026-11-05T10:00:00Z');
-            const release = new Date(releaseDateIso || refTime);
+            const refTime = parseUtcDate(referenceDateIso, new Date(), true);
+            const release = parseUtcDate(releaseDateIso, refTime, false);
             const deltaHours = (refTime.getTime() - release.getTime()) / (1000 * 60 * 60);
             const deltaDays = Math.max(0, Math.round((deltaHours / 24.0) * 10) / 10);
 
@@ -277,8 +291,9 @@
                 const name = ind.indicatorName || 'Indicator';
                 const ov = customOverrides[name] || {};
 
-                const relDateStr = ov.exactReleaseDate || ind.exactReleaseDate || (ind.exactReleaseTimestampUtc ? String(ind.exactReleaseTimestampUtc).split('T')[0] : '2026-10-20');
-                const decay = MathEngine.calculateTimeDecay(relDateStr, ind.frequency, asOfDateIso);
+                const relDateStr = ov.exactReleaseDate || ind.exactReleaseDate || (ind.exactReleaseTimestampUtc ? String(ind.exactReleaseTimestampUtc).split('T')[0] : new Date().toISOString().slice(0, 10));
+                const decayInputIso = asOfDateIso ? relDateStr : (ind.exactReleaseTimestampUtc || relDateStr);
+                const decay = MathEngine.calculateTimeDecay(decayInputIso, ind.frequency, asOfDateIso);
 
                 let activeLast = ov.lastValue !== undefined ? Number(ov.lastValue) : Number(ind.lastValue);
                 let activePrev = Number(ind.previousValue !== undefined ? ind.previousValue : activeLast);
@@ -296,7 +311,8 @@
 
                 const zScore = Math.max(-3.0, Math.min(3.0, ((activeLast - target) / stdDev) * polarity));
                 const momentum = Math.max(-3.0, Math.min(3.0, ((activeLast - activePrev) / Math.max(0.15, stdDev * 0.65)) * polarity));
-                const surprise = (decay.deltaDays <= 25)
+                const surpriseCompatible = Math.abs(activeLast - cons) / stdDev <= 15.0;
+                const surprise = (decay.deltaDays <= 25 && surpriseCompatible)
                     ? Math.max(-3.0, Math.min(3.0, ((activeLast - cons) / Math.max(0.10, stdDev * 0.45)) * polarity))
                     : 0.0;
 
@@ -435,7 +451,7 @@
             const dailyMacroDriftPips = (deltaScore / 8.0) * (atrPips * 0.14);
             const candlesReversed = [];
             let curClose = spot;
-            const baseDate = new Date('2026-11-05T00:00:00Z');
+            const baseDate = new Date();
 
             for (let d = 0; d < 60; d++) {
                 const dt = new Date(baseDate.getTime() - d * 86400000);
@@ -480,7 +496,7 @@
 
         evaluate28Pairs(currencyScores, calendarEvents, userSettings = {}) {
             const results = [];
-            const now = new Date('2026-11-05T10:00:00Z');
+            const now = new Date();
             const accountBalance = Number(userSettings.accountBalance || 100);
             const riskPct = Number(userSettings.riskPerTradePercent || 1.0);
 
@@ -686,7 +702,7 @@
                     signalVintageCategory,
                     decisiveCatalyst: `${decisiveCatalyst.ccy} ${decisiveCatalyst.type} (${decisiveCatalyst.period})`,
                     latestConfirmation: `${latestConfirmation.ccy} ${latestConfirmation.type} (${latestConfirmation.period} · ${latestConfirmation.days}d ago)`,
-                    scrapedAtDate: '2026-11-05',
+                    scrapedAtDate: new Date().toISOString().slice(0, 10),
                     avgPairDataAgeDays: avgPairAge,
                     baseKeyDates: bDates,
                     quoteKeyDates: qDates,
@@ -975,6 +991,46 @@
         }, durationMs);
     }
 
+    function applyBootstrapData(data) {
+        if (!data) return;
+        if (data.macroIndicatorsByCurrency) {
+            Object.keys(data.macroIndicatorsByCurrency).forEach(ccy => {
+                const incoming = data.macroIndicatorsByCurrency[ccy] || [];
+                if (incoming.length >= 40 && !incoming.some(x => x.referencePeriod === 'Latest Period')) {
+                    SuiteState.macroData[ccy] = incoming;
+                } else if (incoming.length > 0) {
+                    const merged = cloneIndicators(ccy);
+                    incoming.forEach(inc => {
+                        const target = merged.find(m => m.indicatorName === inc.indicatorName);
+                        if (target && inc.referencePeriod && inc.referencePeriod !== 'Latest Period') {
+                            target.lastValue = inc.lastValue ?? target.lastValue;
+                            target.previousValue = inc.previousValue ?? target.previousValue;
+                            target.referencePeriod = inc.referencePeriod;
+                            if (inc.exactReleaseDate) target.exactReleaseDate = inc.exactReleaseDate;
+                            if (inc.exactReleaseTimestampUtc) target.exactReleaseTimestampUtc = inc.exactReleaseTimestampUtc;
+                        }
+                    });
+                    SuiteState.macroData[ccy] = merged;
+                }
+                SuiteState.macroIndicatorsByCurrency[ccy] = SuiteState.macroData[ccy];
+            });
+        }
+
+        if (data.economicCalendar && data.economicCalendar.length > 0) {
+            const normalized = normalizeCalendarEvents(data.economicCalendar);
+            SuiteState.calendarEvents = normalized.length >= 5 ? normalized : defaultInstitutionalCalendar;
+        } else {
+            SuiteState.calendarEvents = defaultInstitutionalCalendar;
+        }
+
+        if (data.userSettings) {
+            Object.assign(SuiteState.userSettings, data.userSettings);
+            SuiteState.userSettings.aiLanguage = 'en';
+        }
+
+        rebuildMacroAndSignalsState();
+    }
+
     const ApiClient = {
         async fetchBootstrap() {
             try {
@@ -985,40 +1041,7 @@
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
 
-                if (data.macroIndicatorsByCurrency) {
-                    Object.keys(data.macroIndicatorsByCurrency).forEach(ccy => {
-                        const incoming = data.macroIndicatorsByCurrency[ccy] || [];
-                        if (incoming.length >= 40 && !incoming.some(x => x.referencePeriod === 'Latest Period')) {
-                            SuiteState.macroData[ccy] = incoming;
-                        } else if (incoming.length > 0) {
-                            const merged = cloneIndicators(ccy);
-                            incoming.forEach(inc => {
-                                const target = merged.find(m => m.indicatorName === inc.indicatorName);
-                                if (target && inc.referencePeriod && inc.referencePeriod !== 'Latest Period') {
-                                    target.lastValue = inc.lastValue ?? target.lastValue;
-                                    target.previousValue = inc.previousValue ?? target.previousValue;
-                                    target.referencePeriod = inc.referencePeriod;
-                                }
-                            });
-                            SuiteState.macroData[ccy] = merged;
-                        }
-                        SuiteState.macroIndicatorsByCurrency[ccy] = SuiteState.macroData[ccy];
-                    });
-                }
-
-                if (data.economicCalendar && data.economicCalendar.length > 0) {
-                    const normalized = normalizeCalendarEvents(data.economicCalendar);
-                    SuiteState.calendarEvents = normalized.length >= 5 ? normalized : defaultInstitutionalCalendar;
-                } else {
-                    SuiteState.calendarEvents = defaultInstitutionalCalendar;
-                }
-
-                if (data.userSettings) {
-                    Object.assign(SuiteState.userSettings, data.userSettings);
-                    SuiteState.userSettings.aiLanguage = 'en';
-                }
-
-                rebuildMacroAndSignalsState();
+                applyBootstrapData(data);
 
                 SuiteState.connectionStatus = 'ONLINE';
                 EventBus.emit('connection:change', 'ONLINE');
@@ -1072,6 +1095,7 @@
         math: MathEngine,
         api: ApiClient,
         normalizeCalendarEvents,
+        applyBootstrapData,
         showToastNotice,
         recalculateAll,
         setAsOfDate(dateStr) {

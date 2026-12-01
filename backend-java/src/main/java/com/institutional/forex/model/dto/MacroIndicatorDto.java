@@ -3,6 +3,7 @@ package com.institutional.forex.model.dto;
 import com.institutional.forex.model.entity.MacroIndicatorEntity;
 import com.institutional.forex.model.enums.Frequency;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /**
  * High-performance transfer DTO for macro indicators (v3.0).
@@ -107,8 +108,9 @@ public class MacroIndicatorDto {
         if (this.historicalStdDev == null || this.historicalStdDev < 0.01) this.historicalStdDev = 0.5;
         if (this.weight == null) this.weight = 0.15;
         if (this.unit == null || this.unit.trim().isEmpty() || "null".equalsIgnoreCase(this.unit)) this.unit = "%";
-        if (this.exactReleaseTimestampUtc == null) this.exactReleaseTimestampUtc = LocalDateTime.now().minusDays(12);
-        if (this.nextReleaseTimestampUtc == null) this.nextReleaseTimestampUtc = LocalDateTime.now().plusDays(18);
+        LocalDateTime nowUtc = LocalDateTime.now(ZoneOffset.UTC);
+        if (this.exactReleaseTimestampUtc == null) this.exactReleaseTimestampUtc = nowUtc.minusDays(12);
+        if (this.nextReleaseTimestampUtc == null) this.nextReleaseTimestampUtc = nowUtc.plusDays(18);
         if (this.referencePeriod == null || this.referencePeriod.trim().isEmpty() || "Latest Period".equalsIgnoreCase(this.referencePeriod)) {
             this.referencePeriod = "Sep/26";
         }
@@ -116,7 +118,7 @@ public class MacroIndicatorDto {
             this.releaseDateRaw = this.exactReleaseTimestampUtc.toLocalDate().toString() + " (" + this.referencePeriod + ")";
         }
         if (this.frequency == null) this.frequency = Frequency.MONTHLY;
-        if (this.updatedAtUtc == null) this.updatedAtUtc = LocalDateTime.now();
+        if (this.updatedAtUtc == null) this.updatedAtUtc = nowUtc;
 
         if (this.siteSection == null || this.siteSection.isEmpty()) {
             String n = this.indicatorName != null ? this.indicatorName.toLowerCase() : "";
@@ -133,8 +135,8 @@ public class MacroIndicatorDto {
         this.exactReleaseDate = this.exactReleaseTimestampUtc.toLocalDate().toString();
         this.nextReleaseDate = this.nextReleaseTimestampUtc.toLocalDate().toString();
 
-        // Calculate ageInDays
-        long days = java.time.Duration.between(this.exactReleaseTimestampUtc, LocalDateTime.now()).toDays();
+        // Calculate ageInDays strictly in UTC
+        long days = java.time.Duration.between(this.exactReleaseTimestampUtc, nowUtc).toDays();
         this.ageInDays = (int) Math.max(0, days);
 
         // Freshness status

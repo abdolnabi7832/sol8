@@ -129,4 +129,38 @@ public class MacroSixPillarScorerTest {
 
         assertTrue(unempDetail.zScoreLevel() > 0, "Lower unemployment rate must yield positive Z-score");
     }
+
+    @Test
+    @DisplayName("Verify December ref time yields non-zero decay for November releases and neutralizes unit-mismatched surprise")
+    public void testNovemberVintageAgesAndSurpriseGuard() {
+        LocalDateTime dec01 = LocalDateTime.of(2026, 12, 1, 20, 0);
+        List<MacroIndicatorEntity> entities = new ArrayList<>();
+
+        MacroIndicatorEntity nov18Cpi = new MacroIndicatorEntity("USD", 2, "Prices", "Core CPI", 0.20, 2.0, Frequency.MONTHLY, "%");
+        nov18Cpi.setLastValue(2.6);
+        nov18Cpi.setPreviousValue(2.4);
+        nov18Cpi.setConsensusValue(2.5);
+        nov18Cpi.setHistoricalStdDev(0.3);
+        nov18Cpi.setExactReleaseTimestampUtc(LocalDateTime.of(2026, 11, 18, 13, 30));
+        entities.add(nov18Cpi);
+
+        // Unit-mismatched extreme consensus discrepancy (> 15 sigma) must neutralize surpriseFactor
+        MacroIndicatorEntity badM2 = new MacroIndicatorEntity("USD", 1, "Money", "Money Supply M2 YoY", 0.12, 3.0, Frequency.MONTHLY, "%");
+        badM2.setLastValue(23533.0);
+        badM2.setPreviousValue(23414.0);
+        badM2.setConsensusValue(2.6);
+        badM2.setHistoricalStdDev(0.8);
+        badM2.setExactReleaseTimestampUtc(LocalDateTime.of(2026, 11, 18, 13, 30));
+        entities.add(badM2);
+
+        when(macroRepo.findByCurrencyOrderByPillarNumberAscIndicatorNameAsc(eq("USD"))).thenReturn(entities);
+        MacroSixPillarScorer.CurrencyMacroScore score = scorer.calculateCurrencyScore("USD", dec01, ScoringMode.AUTO, Map.of());
+
+        var cpiDetail = score.pillarScores().get(2).indicators().get(0);
+        assertEquals(13.27, cpiDetail.elapsedDays(), 0.2, "Nov 18 to Dec 1 must be ~13.3 days ago, never clamped to 0");
+        assertTrue(cpiDetail.decayFactor() < 0.80, "13-day monthly indicator decay must be below 0.80 (not 1.00x)");
+
+        var m2Detail = score.pillarScores().get(1).indicators().get(0);
+        assertEquals(0.0, m2Detail.surpriseFactor(), 0.0001, "Extreme unit-mismatched surprise (>15 sigma) must be neutralized");
+    }
 }

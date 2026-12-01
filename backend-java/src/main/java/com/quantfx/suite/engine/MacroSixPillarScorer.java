@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 
 /**
@@ -82,7 +83,7 @@ public class MacroSixPillarScorer {
     ) {}
 
     public CurrencyMacroScore calculateCurrencyScore(String currency) {
-        return calculateCurrencyScore(currency, LocalDateTime.now(), ScoringMode.AUTO, Map.of());
+        return calculateCurrencyScore(currency, LocalDateTime.now(ZoneOffset.UTC), ScoringMode.AUTO, Map.of());
     }
 
     public CurrencyMacroScore calculateCurrencyScore(String currency,
@@ -159,7 +160,7 @@ public class MacroSixPillarScorer {
                 }
             }
 
-            // 3. Market Surprise Factor (S_c,i)
+            // 3. Market Surprise Factor (S_c,i) — with unit-mismatch protection
             DecayResult decay = timeDecayCalculator.calculateDecay(entity, referenceTimeUtc);
             sumDecay += decay.decayFactor();
 
@@ -167,11 +168,15 @@ public class MacroSixPillarScorer {
             Double consensus = entity.getConsensusValue() != null ? entity.getConsensusValue() : entity.getForecastValue();
             if (lastVal != null && consensus != null && decay.deltaDays() <= 25.0) {
                 double surpriseDenom = Math.max(0.05, 0.25 * sigma);
-                double surpriseNum = lastVal - consensus;
-                if (isReversePolarity) {
-                    surpriseNum = consensus - lastVal;
+                double rawGap = Math.abs(lastVal - consensus);
+                // Reject extreme unit/magnitude discrepancies (> 15 sigma) from distorting surprises
+                if ((rawGap / Math.max(0.0001, sigma)) <= 15.0) {
+                    double surpriseNum = lastVal - consensus;
+                    if (isReversePolarity) {
+                        surpriseNum = consensus - lastVal;
+                    }
+                    surprise = clamp(surpriseNum / surpriseDenom, -3.0, 3.0);
                 }
-                surprise = clamp(surpriseNum / surpriseDenom, -3.0, 3.0);
             }
 
             // 4. Raw Score and Weighting
