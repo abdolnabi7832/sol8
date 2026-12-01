@@ -563,6 +563,10 @@
         bindElements() {
             this.sidebar = document.getElementById('appSidebar');
             this.btnToggleSidebar = document.getElementById('btnToggleSidebar');
+            this.btnMobileMenu = document.getElementById('btnMobileMenu');
+            this.mobileBackdrop = document.getElementById('mobileSidebarBackdrop');
+            this.btnMobileNavMore = document.getElementById('btnMobileNavMore');
+            this.mobileNavBtns = document.querySelectorAll('.mobile-nav-btn[data-target]');
             this.navItems = document.querySelectorAll('.sidebar-nav-item');
             this.pages = document.querySelectorAll('.workspace-page');
             this.elViewIcon = document.getElementById('activeViewIcon');
@@ -570,6 +574,13 @@
             this.elThemeSelect = document.getElementById('appThemeSelector');
             this.elClockTehran = document.getElementById('clockTehran');
             this.elClockUtc = document.getElementById('clockUtc');
+        },
+
+        toggleMobileDrawer(forceState) {
+            if (!this.sidebar) return;
+            const willOpen = (typeof forceState === 'boolean') ? forceState : !this.sidebar.classList.contains('mobile-open');
+            this.sidebar.classList.toggle('mobile-open', willOpen);
+            if (this.mobileBackdrop) this.mobileBackdrop.classList.toggle('active', willOpen);
         },
 
         bindEvents() {
@@ -581,9 +592,32 @@
                 });
             });
 
+            if (this.mobileNavBtns) {
+                this.mobileNavBtns.forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const targetPage = btn.getAttribute('data-target');
+                        if (targetPage) this.navigateTo(targetPage);
+                    });
+                });
+            }
+
+            if (this.btnMobileMenu) {
+                this.btnMobileMenu.addEventListener('click', () => this.toggleMobileDrawer());
+            }
+            if (this.btnMobileNavMore) {
+                this.btnMobileNavMore.addEventListener('click', () => this.toggleMobileDrawer(true));
+            }
+            if (this.mobileBackdrop) {
+                this.mobileBackdrop.addEventListener('click', () => this.toggleMobileDrawer(false));
+            }
+
             if (this.btnToggleSidebar && this.sidebar) {
                 this.btnToggleSidebar.addEventListener('click', () => {
-                    this.sidebar.classList.toggle('collapsed');
+                    if (window.innerWidth <= 1024) {
+                        this.toggleMobileDrawer(false);
+                    } else {
+                        this.sidebar.classList.toggle('collapsed');
+                    }
                 });
             }
 
@@ -620,6 +654,12 @@
             this.navItems.forEach(item => {
                 item.classList.toggle('active', item.getAttribute('data-target') === pageId);
             });
+            if (this.mobileNavBtns) {
+                this.mobileNavBtns.forEach(btn => {
+                    btn.classList.toggle('active', btn.getAttribute('data-target') === pageId);
+                });
+            }
+            this.toggleMobileDrawer(false);
 
             this.pages.forEach(page => {
                 page.classList.toggle('active', page.id === pageId);

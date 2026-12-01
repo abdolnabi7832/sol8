@@ -168,12 +168,63 @@ public class PortfolioTradingController {
 
     @PostMapping("/journal")
     public ResponseEntity<TradeJournalEntity> addJournalEntry(@RequestBody TradeJournalEntity entry) {
-        if (entry.getJournalId() == null || entry.getJournalId().isEmpty()) {
-            entry.setJournalId("JRN-" + System.currentTimeMillis() % 100000);
-        }
-        TradeJournalEntity saved = tradeJournalRepository.save(entry);
+        TradeJournalEntity saved = upsertJournalEntry(entry);
         syncService.syncAllFiles();
         return ResponseEntity.ok(saved);
+    }
+
+    @PostMapping("/journal/sync-batch")
+    public ResponseEntity<Map<String, Object>> syncJournalBatch(@RequestBody List<TradeJournalEntity> entries) {
+        int upserted = 0;
+        if (entries != null) {
+            for (TradeJournalEntity e : entries) {
+                upsertJournalEntry(e);
+                upserted++;
+            }
+            if (upserted > 0) {
+                syncService.syncAllFiles();
+            }
+        }
+        return ResponseEntity.ok(Map.of("success", true, "synced", upserted, "total", tradeJournalRepository.count()));
+    }
+
+    private TradeJournalEntity upsertJournalEntry(TradeJournalEntity entry) {
+        if (entry.getJournalId() == null || entry.getJournalId().isBlank()) {
+            entry.setJournalId("JRN-" + System.currentTimeMillis() % 100000);
+        }
+        if (entry.getSetupType() != null && entry.getSetupType().length() > 64) {
+            entry.setSetupType(entry.getSetupType().substring(0, 64));
+        }
+        if (entry.getMistakeTags() != null && entry.getMistakeTags().length() > 128) {
+            entry.setMistakeTags(entry.getMistakeTags().substring(0, 128));
+        }
+        TradeJournalEntity target = tradeJournalRepository.findByJournalId(entry.getJournalId())
+                .orElse(entry);
+        if (target != entry) {
+            if (entry.getPair() != null) target.setPair(entry.getPair());
+            if (entry.getDirection() != null) target.setDirection(entry.getDirection());
+            if (entry.getEntryPrice() != null) target.setEntryPrice(entry.getEntryPrice());
+            if (entry.getExitPrice() != null) target.setExitPrice(entry.getExitPrice());
+            if (entry.getLotSize() != null) target.setLotSize(entry.getLotSize());
+            if (entry.getPnlUsd() != null) target.setPnlUsd(entry.getPnlUsd());
+            if (entry.getPnlR() != null) target.setPnlR(entry.getPnlR());
+            if (entry.getPnlPips() != null) target.setPnlPips(entry.getPnlPips());
+            if (entry.getSetupType() != null) target.setSetupType(entry.getSetupType());
+            if (entry.getEntryDateUtc() != null) target.setEntryDateUtc(entry.getEntryDateUtc());
+            if (entry.getExitDateUtc() != null) target.setExitDateUtc(entry.getExitDateUtc());
+            // Preserve user's manual rating / notes / mistake tags if already customized on re-sync
+            if (entry.getExecutionRating() != null && (target.getExecutionRating() == null || target.getExecutionRating() == 5)) {
+                target.setExecutionRating(entry.getExecutionRating());
+            }
+            if (entry.getMistakeTags() != null && !"NONE".equals(entry.getMistakeTags())) {
+                target.setMistakeTags(entry.getMistakeTags());
+            }
+            if (entry.getNotes() != null && !entry.getNotes().isBlank() && (target.getNotes() == null || target.getNotes().isBlank() || target.getNotes().startsWith("MT5 #"))) {
+                target.setNotes(entry.getNotes());
+            }
+        }
+        if (target.getPnlUsd() == null) target.setPnlUsd(0.0);
+        return tradeJournalRepository.save(target);
     }
 
     // --- PSYCHOLOGY LOGS ---

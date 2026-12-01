@@ -10,6 +10,8 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedWriter;
@@ -62,6 +64,52 @@ public class FileDatabaseSyncService {
         this.psychologyLogRepository = psychologyLogRepository;
         this.marketStructureRepository = marketStructureRepository;
         this.userSettingsRepository = userSettingsRepository;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void restorePersistentStateOnBoot() {
+        Path targetDir = appProperties.getStorage().getExcelLogsDirectory();
+        try {
+            // 1. Restore UserSettings (custom admin username/password, Telegram, Gemini) if H2 is fresh/default
+            Path settingsFile = targetDir.resolve("settings.json");
+            UserSettingsEntity current = userSettingsRepository.findByUserIdentifier("DEFAULT_USER").orElse(null);
+            if (Files.exists(settingsFile) && (current == null || ("admin".equals(current.getUsername()) && "admin".equals(current.getPasswordHash())))) {
+                UserSettingsEntity saved = objectMapper.readValue(settingsFile.toFile(), UserSettingsEntity.class);
+                UserSettingsEntity target = current != null ? current : new UserSettingsEntity();
+                target.setUserIdentifier("DEFAULT_USER");
+                if (saved.getUsername() != null && !saved.getUsername().isBlank()) target.setUsername(saved.getUsername().trim());
+                if (saved.getPasswordHash() != null && !saved.getPasswordHash().isBlank()) target.setPasswordHash(saved.getPasswordHash().trim());
+                if (saved.getAuthToken() != null && !saved.getAuthToken().isBlank()) target.setAuthToken(saved.getAuthToken());
+                if (saved.getGeminiApiKey() != null && !saved.getGeminiApiKey().isBlank()) target.setGeminiApiKey(saved.getGeminiApiKey());
+                if (saved.getTelegramBotToken() != null && !saved.getTelegramBotToken().isBlank()) target.setTelegramBotToken(saved.getTelegramBotToken());
+                if (saved.getTelegramChatId() != null && !saved.getTelegramChatId().isBlank()) target.setTelegramChatId(saved.getTelegramChatId());
+                if (saved.getTelegramAlertsEnabled() != null) target.setTelegramAlertsEnabled(saved.getTelegramAlertsEnabled());
+                userSettingsRepository.save(target);
+                log.info("[Boot Restore] Restored persistent UserSettings from settings.json (user={})", target.getUsername());
+            } else if (current == null) {
+                UserSettingsEntity created = new UserSettingsEntity();
+                String envUser = System.getenv("APP_ADMIN_USER");
+                String envPass = System.getenv("APP_ADMIN_PASSWORD");
+                if (envUser != null && !envUser.isBlank()) created.setUsername(envUser.trim());
+                if (envPass != null && !envPass.isBlank()) created.setPasswordHash(envPass.trim());
+                userSettingsRepository.save(created);
+            }
+
+            // 2. Restore saved TradeJournal records if DB table is empty (e.g. fresh ephemeral boot)
+            Path journalFile = targetDir.resolve("trade_journal.json");
+            if (tradeJournalRepository.count() == 0 && Files.exists(journalFile) && Files.size(journalFile) > 5) {
+                TradeJournalEntity[] entries = objectMapper.readValue(journalFile.toFile(), TradeJournalEntity[].class);
+                for (TradeJournalEntity e : entries) {
+                    e.setId(null);
+                    if (e.getJournalId() != null && tradeJournalRepository.findByJournalId(e.getJournalId()).isEmpty()) {
+                        tradeJournalRepository.save(e);
+                    }
+                }
+                log.info("[Boot Restore] Restored {} TradeJournal records from trade_journal.json", entries.length);
+            }
+        } catch (Exception ex) {
+            log.warn("[Boot Restore] Notice loading persistent files: {}", ex.getMessage());
+        }
     }
 
     /**

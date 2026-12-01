@@ -40,12 +40,38 @@ mkdir -p /app/mt5/Config
 rm -rf /app/mt5/config 2>/dev/null || true
 
 write_mt5_configs() {
+    # Prefer user-updated credentials in mt5_credentials.json if present so Watchdog keeps switched accounts
+    eval "$(python3 -c '
+import json, os, shlex
+login = os.environ.get("MT5_LOGIN", "57452535486")
+pwd = os.environ.get("MT5_PASSWORD", "1zQbW!Xc")
+srv = os.environ.get("MT5_SERVER", "GTCGlobalTrade-Demo")
+p = "/app/data/Excel_Logs/mt5_credentials.json"
+if os.path.exists(p):
+    try:
+        c = json.load(open(p, "r", encoding="utf-8"))
+        if str(c.get("login", "")).strip().isdigit():
+            login = str(c["login"]).strip()
+        if str(c.get("password", "")).strip():
+            pwd = str(c["password"]).strip()
+        if str(c.get("server", "")).strip():
+            srv = str(c["server"]).strip()
+    except Exception:
+        pass
+print(f"ACTIVE_MT5_LOGIN={shlex.quote(login)}")
+print(f"ACTIVE_MT5_PASSWORD={shlex.quote(pwd)}")
+print(f"ACTIVE_MT5_SERVER={shlex.quote(srv)}")
+' 2>/dev/null || true)"
+    local L="${ACTIVE_MT5_LOGIN:-$MT5_LOGIN}"
+    local P="${ACTIVE_MT5_PASSWORD:-$MT5_PASSWORD}"
+    local S="${ACTIVE_MT5_SERVER:-$MT5_SERVER}"
+
     # Api=0 means external Python API trading is ALLOWED (unchecked in Tools -> Options -> Expert Advisors)
     printf "[Common]\r\nLogin=%s\r\nPassword=%s\r\nServer=%s\r\nNewsEnable=0\r\nEventsEnable=0\r\nPortable=1\r\n[Charts]\r\nMaxBars=100000\r\nPrintColor=0\r\n[Experts]\r\nAllowDllImport=1\r\nAllowLiveTrading=1\r\nEnabled=1\r\nAccount=0\r\nProfile=0\r\nChart=0\r\nApi=0\r\nWebRequest=0\r\n" \
-        "$MT5_LOGIN" "$MT5_PASSWORD" "$MT5_SERVER" > /app/mt5/Config/common.ini
+        "$L" "$P" "$S" > /app/mt5/Config/common.ini
 
     printf "[Common]\r\nLogin=%s\r\nPassword=%s\r\nServer=%s\r\nNewsEnable=0\r\nEventsEnable=0\r\nPortable=1\r\n[Charts]\r\nMaxBars=100000\r\nPrintColor=0\r\n[Experts]\r\nEnabled=1\r\nAllowLiveTrading=1\r\nAllowDllImport=1\r\nAccount=0\r\nProfile=0\r\nChart=0\r\nApi=0\r\n[StartUp]\r\nLogin=%s\r\nPassword=%s\r\nServer=%s\r\nAutoConfiguration=false\r\nShutdownTerminal=No\r\n" \
-        "$MT5_LOGIN" "$MT5_PASSWORD" "$MT5_SERVER" "$MT5_LOGIN" "$MT5_PASSWORD" "$MT5_SERVER" > /app/mt5/start.ini
+        "$L" "$P" "$S" "$L" "$P" "$S" > /app/mt5/start.ini
 }
 
 write_mt5_configs

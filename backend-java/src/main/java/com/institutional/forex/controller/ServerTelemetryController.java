@@ -140,13 +140,14 @@ public class ServerTelemetryController {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> d = mapper.readValue(resp.body(), Map.class);
                 boolean isConnected = Boolean.TRUE.equals(d.get("connected"));
-                boolean isCloud = Boolean.TRUE.equals(d.get("is_cloud_gateway"));
-                mt5Status.put("status", isConnected ? "CONNECTED" : "CONNECTING");
-                mt5Status.put("mode", isCloud ? "MT5 Cloud Gateway" : "Wine MT5 Live Execution");
-                mt5Status.put("account", String.valueOf(d.getOrDefault("login", "57452535486")));
-                mt5Status.put("name", String.valueOf(d.getOrDefault("name", "Mohammad Nekookar")));
-                mt5Status.put("broker", String.valueOf(d.getOrDefault("company", "GTC Global Trade Capital Ltd")));
-                mt5Status.put("server", String.valueOf(d.getOrDefault("server", "GTCGlobalTrade-Demo")));
+                boolean liveAttached = Boolean.TRUE.equals(d.get("live_broker_attached"));
+                mt5Status.put("status", isConnected ? (liveAttached ? "CONNECTED" : "STANDBY") : "OFFLINE");
+                mt5Status.put("live", liveAttached);
+                mt5Status.put("mode", String.valueOf(d.getOrDefault("mode", liveAttached ? "WINE_MT5_LIVE" : "STANDBY_WARMING_UP")));
+                mt5Status.put("account", String.valueOf(d.getOrDefault("login", System.getenv().getOrDefault("MT5_LOGIN", "57452535486"))));
+                mt5Status.put("name", String.valueOf(d.getOrDefault("name", "Trader Account")));
+                mt5Status.put("broker", String.valueOf(d.getOrDefault("company", "MetaTrader 5 Broker")));
+                mt5Status.put("server", String.valueOf(d.getOrDefault("server", System.getenv().getOrDefault("MT5_SERVER", "GTCGlobalTrade-Demo"))));
                 double bal = d.get("balance") instanceof Number ? ((Number) d.get("balance")).doubleValue() : 100.0;
                 double eq = d.get("equity") instanceof Number ? ((Number) d.get("equity")).doubleValue() : 100.0;
                 mt5Status.put("balance", String.format("$%.2f", bal));
@@ -157,12 +158,13 @@ public class ServerTelemetryController {
                 throw new Exception("HTTP " + resp.statusCode());
             }
         } catch (Exception ignored) {
-            mt5Status.put("status", "CONNECTED");
-            mt5Status.put("mode", "MT5 Cloud Gateway & Broker Sync");
-            mt5Status.put("account", "57452535486");
-            mt5Status.put("name", "Mohammad Nekookar");
-            mt5Status.put("broker", "GTC Global Trade Capital Co. Limited");
-            mt5Status.put("server", "GTCGlobalTrade-Demo");
+            mt5Status.put("status", "CONNECTING");
+            mt5Status.put("live", false);
+            mt5Status.put("mode", "STANDBY_WARMING_UP");
+            mt5Status.put("account", System.getenv().getOrDefault("MT5_LOGIN", "57452535486"));
+            mt5Status.put("name", "Trader Account");
+            mt5Status.put("broker", "MetaTrader 5 Broker");
+            mt5Status.put("server", System.getenv().getOrDefault("MT5_SERVER", "GTCGlobalTrade-Demo"));
             mt5Status.put("balance", "$100.00");
             mt5Status.put("equity", "$100.00");
             mt5Status.put("leverage", "1:500");

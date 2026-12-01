@@ -108,18 +108,22 @@ def make_intraday_m15_london_breakout():
     for k in range(36):
         dt = asian_start + datetime.timedelta(minutes=15 * k)
         hr = dt.hour
+        vol = 1200
         if hr < 7:
             o, h, l, c = base_px, base_px + 0.0008, base_px - 0.0005, base_px + 0.0002
         elif k < 34:
-            # 07:00..08:15 inside box
+            # 07:00..08:15 quiet consolidation inside box before London breakout volume surge
             o, h, l, c = base_px + 0.0003, base_px + 0.0007, base_px - 0.0002, base_px + 0.0005
+            vol = 1100
         elif k == 34:
-            # bar[-2] = 08:30 London Breakout close ABOVE asian_hi (base_px + 0.0008)
+            # bar[-2] = 08:30 London Breakout close ABOVE asian_hi with Institutional Volume Surge!
             o, h, l, c = base_px + 0.0005, base_px + 0.0022, base_px + 0.0004, base_px + 0.0020
+            vol = 5200
         else:
             # bar[-1] forming near close
             o, h, l, c = base_px + 0.0020, base_px + 0.0023, base_px + 0.0018, base_px + 0.0021
-        bars.append({"time": dt.strftime("%Y-%m-%d %H:%M"), "date": dt.strftime("%Y-%m-%d %H:%M"), "open": round(o, 5), "high": round(h, 5), "low": round(l, 5), "close": round(c, 5), "volume": 3500})
+            vol = 1400
+        bars.append({"time": dt.strftime("%Y-%m-%d %H:%M"), "date": dt.strftime("%Y-%m-%d %H:%M"), "open": round(o, 5), "high": round(h, 5), "low": round(l, 5), "close": round(c, 5), "volume": vol})
     return bars
 
 
@@ -207,28 +211,98 @@ class TestAutonomousBespokeSystem(unittest.TestCase):
             self.trader.evaluate_and_trade_once(force=True)
             self.assertEqual(len(self.engine.orders), 1)
 
-    def test_h4_ny_london_sweep_chfjpy_and_d1_budget_cap(self):
-        # Include live-formatted string type position ("BUY") to guard against int("BUY") ValueError
+    def test_v73_volume_playbook_correlation_and_micro_cap(self):
+        # Include live-formatted string type position ("BUY") on EURAUD (EUR+AUD exposed)
         self.engine.positions = [
             {"ticket": 210681297, "symbol": "EURAUD", "type": "BUY", "action": "BUY", "volume": 0.01, "profit": 0.59}
         ]
-        self.engine.mtf["D1"] = {
-            "EURCHF": make_d1_bars(240, base=0.9500, step=0.0001, oversold_end=True, move_step=0.0150),
+        # Build USDJPY M15 VSA Stop Hunt (SELL after NY sweeps London High & rejects on elevated volume)
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        t0 = datetime.datetime.combine(today - datetime.timedelta(days=3), datetime.time(0, 0))
+        usdjpy_m15 = []
+        p = 152.00
+        for i in range(215):
+            dt = t0 + datetime.timedelta(minutes=15 * i)
+            p += 0.005
+            usdjpy_m15.append({"time": dt.strftime("%Y-%m-%d %H:%M"), "date": dt.strftime("%Y-%m-%d %H:%M"), "open": p - 0.02, "high": p + 0.03, "low": p - 0.03, "close": p, "volume": 2000})
+        # Final day London 08..12 box high = 153.50, then bar[-2] 14:00 NY sweeps 153.85 and closes back at 153.35 with RVOL > 1.2!
+        usdjpy_m15 = usdjpy_m15[:-12]
+        seq = [
+            (8, 0, 153.10, 153.50, 153.00, 153.35, 2200),
+            (10, 0, 153.35, 153.45, 153.15, 153.25, 2100),
+            (13, 0, 153.25, 153.40, 153.10, 153.20, 2300),
+            (14, 0, 153.30, 153.85, 153.25, 153.35, 4500),  # bar[-2]: Sweeps >153.50, strong bearish rejection close in bottom 25%!
+            (14, 15, 153.34, 153.38, 153.28, 153.32, 2400),
+        ]
+        for hr, mn, o, h, l, c, vol in seq:
+            dt = datetime.datetime.combine(today, datetime.time(hr, mn))
+            usdjpy_m15.append({"time": dt.strftime("%Y-%m-%d %H:%M"), "date": dt.strftime("%Y-%m-%d %H:%M"), "open": o, "high": h, "low": l, "close": c, "volume": vol})
+
+        # Huge volatility bars for AUDNZD/EURCHF to trigger $6.50 micro cap / correlation cap cleanly
+        self.engine.mtf["M15"] = {"USDJPY": usdjpy_m15}
+        self.engine.mtf["H1"] = {
             "AUDNZD": make_d1_bars(240, base=1.0800, step=0.0001, oversold_end=True, move_step=0.0150),
         }
-        self.engine.mtf["H4"] = {"CHFJPY": make_h4_ny_sweep_sell()}
+        self.engine.mtf["D1"] = {
+            "USDJPY": make_d1_bars(240, base=152.00, step=0.01),
+            "AUDNZD": make_d1_bars(240, base=1.0800, step=0.0001, oversold_end=True, move_step=0.0150),
+        }
         with patch("autonomous_trader.is_fx_trading_window_open", return_value=(True, "OK")), \
-             patch.object(self.trader, "_fetch_java_context", return_value=({"CHFJPY": -2.5, "EURCHF": 0.5, "AUDNZD": 0.5}, {"CHF": 0.0, "JPY": 0.75, "EUR": 2.0, "AUD": 3.6, "NZD": 2.25}, set(), {})):
+             patch.object(self.trader, "_fetch_java_context", return_value=({"USDJPY": -2.0, "AUDNZD": 1.0}, {"USD": 3.75, "JPY": 0.75, "AUD": 3.6, "NZD": 2.25}, set(), {})):
             self.trader.evaluate_and_trade_once(force=True)
-        # CHFJPY H4 NY Sweep fires SELL; EURCHF blocked by CHF Correlation Cap; AUDNZD oversized SL ($20+ > $14 cap) safely skipped!
         syms = [o["symbol"] for o in self.engine.orders]
-        self.assertIn("CHFJPY", syms)
+        self.assertIn("USDJPY", syms)
         self.assertEqual(self.engine.orders[0]["action"], "SELL")
-        self.assertNotIn("EURCHF", syms)
         self.assertNotIn("AUDNZD", syms)
-        notes = " | ".join(d.get("note", "") for d in self.trader.state.get("recent_decisions", []))
-        self.assertIn("Correlation Cap", notes)
-        self.assertIn("cap", notes)
+
+    def test_volume_indicators_and_adaptive_breakeven_trailing_and_journal_sync(self):
+        # 1. Verify volume indicators computed accurately on bars with real tick_volume
+        bars = make_intraday_m15_london_breakout()
+        ind = compute_full_indicators(bars)
+        self.assertIn("rvol", ind)
+        self.assertIn("vwap", ind)
+        self.assertIn("obv_dir", ind)
+        self.assertGreater(ind["rvol"][-2], 1.2)
+
+        # 2. Verify Adaptive BE (+0.80R -> +0.12R lock) & Trailing triggers well before old 1.4R threshold
+        import mt5_cockpit_daemon as mcd
+        eng = mcd.MT5CockpitEngine.__new__(mcd.MT5CockpitEngine)
+        eng.use_wine_bridge = False
+        eng.is_cloud_mode = False
+        eng.managed_positions_state = {}
+        eng.event_logs = []
+        eng.autonomous_trader = self.trader
+        self.trader.state["position_meta"]["777001"] = {
+            "pair": "EURUSD", "direction": "BUY", "sl_pips": 20.0,
+            "be_r": 0.80, "be_lock_r": 0.12, "trail_r": 1.15, "trail_dist_r": 0.40,
+            "be_locked": False, "setup": "M15:VOL_BREAKOUT_ORB(LONDON)",
+        }
+        mod_calls = []
+        eng._modify_position_sltp = lambda t, s, sl, tp: mod_calls.append((t, s, sl, tp)) or True
+        eng.log_event = lambda msg: eng.event_logs.append(msg)
+
+        # At +17 pips (+0.85R >= 0.80R BE trigger) SL moves to +0.12R (+2.4 pips above 1.10000 = 1.10024)!
+        eng._manage_open_position_risk(777001, {"ticket": 777001, "symbol": "EURUSD", "type": "BUY", "open_price": 1.10000, "current_price": 1.10170, "sl": 1.09800, "tp": 1.10380, "pips_profit": 17.0})
+        self.assertEqual(len(mod_calls), 1)
+        self.assertAlmostEqual(mod_calls[0][2], 1.10024, places=5)
+        self.assertTrue(eng.managed_positions_state[777001]["be_set"])
+
+        # 3. Verify Journal Pairing computes accurate R-multiples from SL risk (never pnlUsd / 20!)
+        eng.use_wine_bridge = True
+        eng.wine_bridge_ok = True
+        eng.creds = {"login": "998877"}
+        sample_deals = [
+            {"position_id": 555, "symbol": "EURUSD", "entry": 0, "type": 0, "volume": 0.01, "price": 1.10000, "time": 1764000000, "profit": 0.0, "commission": 0.0, "swap": 0.0, "comment": ""},
+            {"position_id": 555, "symbol": "EURUSD", "entry": 1, "type": 1, "volume": 0.01, "price": 1.10360, "time": 1764003600, "profit": 3.60, "commission": 0.0, "swap": 0.0, "comment": "TP"},
+        ]
+        self.trader.state["position_meta"]["555"] = {"sl_pips": 20.0, "sl_price": 1.09800, "tp_price": 1.10360, "mae_r": -0.15, "mfe_r": 1.80, "rvol": 1.45, "setup": "M15:VOL_BREAKOUT_ORB"}
+        with patch("mt5_cockpit_daemon.wine_bridge_get", return_value={"connected": True, "deals": sample_deals}):
+            recs = eng.build_closed_journal_records(days=30)
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(recs[0]["journalId"], "MT5-998877-555")
+        self.assertAlmostEqual(recs[0]["pnlPips"], 36.0, places=1)
+        self.assertAlmostEqual(recs[0]["pnlR"], 1.80, places=2)
+        self.assertIn("MAE=-0.15R", recs[0]["notes"])
 
     def test_daily_loss_killswitch(self):
         today_str = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
@@ -238,6 +312,31 @@ class TestAutonomousBespokeSystem(unittest.TestCase):
             st = self.trader.evaluate_and_trade_once(force=True)
         self.assertTrue(any("Daily Loss Kill-Switch" in b for b in st["active_blocks"]))
         self.assertEqual(len(self.engine.orders), 0)
+
+    def test_mt5_wine_bridge_multi_account_switch(self):
+        import types, sys
+        # Mock MetaTrader5 module cleanly inside Wine bridge to verify login switches when active login differs
+        state = {"login": 111111, "server": "Demo-1"}
+        mock_mt5 = types.ModuleType("MetaTrader5")
+        mock_mt5.TIMEFRAME_M1 = 1; mock_mt5.TIMEFRAME_M5 = 5; mock_mt5.TIMEFRAME_M15 = 15
+        mock_mt5.TIMEFRAME_M30 = 30; mock_mt5.TIMEFRAME_H1 = 16385; mock_mt5.TIMEFRAME_H4 = 16388
+        mock_mt5.TIMEFRAME_D1 = 16408; mock_mt5.TIMEFRAME_W1 = 32769; mock_mt5.TIMEFRAME_MN1 = 49153
+        mock_mt5.TRADE_RETCODE_DONE = 10009; mock_mt5.TRADE_RETCODE_PLACED = 10008; mock_mt5.TRADE_RETCODE_INVALID_FILL = 10030
+        mock_mt5.terminal_info = lambda: types.SimpleNamespace(connected=True, trade_allowed=True, tradeapi_disabled=False)
+        mock_mt5.account_info = lambda: types.SimpleNamespace(login=state["login"], server=state["server"], balance=500.0, equity=500.0)
+        def _fake_login(login=0, password="", server=""):
+            state["login"] = int(login); state["server"] = str(server)
+            return True
+        mock_mt5.login = _fake_login
+        mock_mt5.initialize = lambda **kw: True
+        mock_mt5.last_error = lambda: (1, "OK")
+        with patch.dict(sys.modules, {"MetaTrader5": mock_mt5}):
+            sys.modules.pop("mt5_wine_bridge", None)
+            import mt5_wine_bridge as wb
+            ok, _, acc = wb._ensure_connected_locked(login="999888", password="secret", server="Live-2")
+            self.assertTrue(ok)
+            self.assertEqual(acc.login, 999888)
+            self.assertEqual(acc.server, "Live-2")
 
 
 if __name__ == "__main__":

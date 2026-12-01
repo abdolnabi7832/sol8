@@ -90,12 +90,67 @@ def _to_json_safe(obj):
 MT5_TERMINAL_PATH = os.environ.get("MT5_TERMINAL_PATH", r"Z:\app\mt5\terminal64.exe")
 
 
-def _ensure_connected_locked(login=None, password=None, server=None):
-    """Attach to the already-running portable MT5 terminal under _mt5_lock."""
+def _write_portable_mt5_ini(login, password, server):
+    """Persist switched MT5 login/server into portable Config/common.ini & start.ini."""
+    try:
+        mt5_dir = "/app/mt5"
+        if os.path.isdir(mt5_dir) and login and str(login).isdigit():
+            cfg_dir = os.path.join(mt5_dir, "Config")
+            os.makedirs(cfg_dir, exist_ok=True)
+            srv = str(server or "GTCGlobalTrade-Demo").strip()
+            pwd = str(password or "").strip()
+            common_txt = (
+                f"[Common]\r\nLogin={login}\r\nPassword={pwd}\r\nServer={srv}\r\n"
+                "NewsEnable=0\r\nEventsEnable=0\r\nPortable=1\r\n"
+                "[Charts]\r\nMaxBars=100000\r\nPrintColor=0\r\n"
+                "[Experts]\r\nAllowDllImport=1\r\nAllowLiveTrading=1\r\nEnabled=1\r\n"
+                "Account=0\r\nProfile=0\r\nChart=0\r\nApi=0\r\nWebRequest=0\r\n"
+            )
+            start_txt = (
+                f"[Common]\r\nLogin={login}\r\nPassword={pwd}\r\nServer={srv}\r\n"
+                "NewsEnable=0\r\nEventsEnable=0\r\nPortable=1\r\n"
+                "[Charts]\r\nMaxBars=100000\r\nPrintColor=0\r\n"
+                "[Experts]\r\nEnabled=1\r\nAllowLiveTrading=1\r\nAllowDllImport=1\r\n"
+                "Account=0\r\nProfile=0\r\nChart=0\r\nApi=0\r\n"
+                f"[StartUp]\r\nLogin={login}\r\nPassword={pwd}\r\nServer={srv}\r\n"
+                "AutoConfiguration=false\r\nShutdownTerminal=No\r\n"
+            )
+            with open(os.path.join(cfg_dir, "common.ini"), "w", encoding="utf-8") as cf:
+                cf.write(common_txt)
+            with open(os.path.join(mt5_dir, "start.ini"), "w", encoding="utf-8") as sf:
+                sf.write(start_txt)
+    except Exception:
+        pass
+
+
+def _ensure_connected_locked(login=None, password=None, server=None, force_switch=False):
+    """Attach to or switch account on the running portable MT5 terminal under _mt5_lock."""
+    req_login_str = str(login).strip() if login is not None else ""
+    req_login = int(req_login_str) if req_login_str.isdigit() else None
+    req_password = str(password).strip() if password is not None else None
+    req_server = str(server).strip() if server is not None else None
+
     ti = mt5.terminal_info()
     acc = mt5.account_info()
     if ti is not None and acc is not None and getattr(acc, "login", 0):
-        return True, ti, acc
+        cur_login = int(getattr(acc, "login", 0))
+        cur_server = str(getattr(acc, "server", "") or "").strip()
+        same_login = (req_login is None) or (cur_login == req_login)
+        same_server = (not req_server) or (cur_server.lower() == req_server.lower())
+        if same_login and same_server and not force_switch:
+            return True, ti, acc
+
+        # Account switch explicitly requested while already connected
+        if req_login:
+            srv = req_server or cur_server or os.environ.get("MT5_SERVER", "GTCGlobalTrade-Demo")
+            pwd = req_password if req_password is not None else os.environ.get("MT5_PASSWORD", "")
+            logged_in = bool(mt5.login(login=req_login, password=pwd, server=srv))
+            ti = mt5.terminal_info()
+            acc = mt5.account_info()
+            if logged_in and acc is not None and int(getattr(acc, "login", 0)) == req_login:
+                _write_portable_mt5_ini(req_login, pwd, srv)
+                return True, ti, acc
+            return False, ti, acc
 
     # Attach to running portable terminal first (no registry required if IPC pipe exists)
     ok = bool(mt5.initialize())
@@ -111,16 +166,23 @@ def _ensure_connected_locked(login=None, password=None, server=None):
     ti = mt5.terminal_info() if ok else None
     acc = mt5.account_info() if ok else None
 
-    env_login = login or os.environ.get("MT5_LOGIN", "")
-    env_password = password if password is not None else os.environ.get("MT5_PASSWORD", "")
-    env_server = server or os.environ.get("MT5_SERVER", "GTCGlobalTrade-Demo")
+    env_login = req_login or os.environ.get("MT5_LOGIN", "")
+    env_password = req_password if req_password is not None else os.environ.get("MT5_PASSWORD", "")
+    env_server = req_server or os.environ.get("MT5_SERVER", "GTCGlobalTrade-Demo")
 
-    if ok and (acc is None or not getattr(acc, "login", 0)) and str(env_login).isdigit() and env_password:
-        mt5.login(login=int(env_login), password=str(env_password), server=str(env_server))
+    need_login = (acc is None) or (not getattr(acc, "login", 0)) or (
+        req_login is not None and int(getattr(acc, "login", 0)) != req_login
+    ) or force_switch
+    if ok and need_login and str(env_login).isdigit() and env_password:
+        logged_in = bool(mt5.login(login=int(env_login), password=str(env_password), server=str(env_server)))
         ti = mt5.terminal_info()
         acc = mt5.account_info()
+        if logged_in and acc is not None and getattr(acc, "login", 0):
+            _write_portable_mt5_ini(int(env_login), str(env_password), str(env_server))
 
     connected = bool(ok and ti is not None and acc is not None and getattr(acc, "login", 0))
+    if connected and req_login is not None and int(getattr(acc, "login", 0)) != req_login:
+        connected = False
     return connected, ti, acc
 
 
@@ -244,11 +306,13 @@ def handle_health():
 
 
 def handle_initialize(payload: dict):
+    force_switch = bool(payload.get("force_switch", payload.get("login") is not None))
     with _mt5_lock:
         ok, ti, acc = _ensure_connected_locked(
             login=payload.get("login"),
             password=payload.get("password"),
             server=payload.get("server"),
+            force_switch=force_switch,
         )
         err = list(mt5.last_error()) if not ok else None
     return {

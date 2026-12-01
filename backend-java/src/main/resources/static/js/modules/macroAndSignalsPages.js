@@ -576,7 +576,8 @@
             const slPips = sig ? sig.suggestedSlPips : 45;
             const tpPips = sig ? sig.suggestedTp1Pips : 90;
 
-            const confirmed = confirm(`⚡ ارسال سفارش به بروکر متاتریدر ۵:\n\nجفت ارز: ${pair}\nجهت: ${direction}\nحجم: ${volume} لات\nحساب مقصد: #57452535486 (GTCGlobalTrade-Demo $100)\nحد ضرر (SL): ${slPips} پیپ\nحد سود (TP): ${tpPips} پیپ\n\nآیا تایید می‌فرمایید؟`);
+            const acct = (window.PortfolioPage && window.PortfolioPage.accountInfo) ? window.PortfolioPage.accountInfo : { login: 'Active', server: 'MT5' };
+            const confirmed = confirm(`⚡ ارسال سفارش به بروکر متاتریدر ۵:\n\nجفت ارز: ${pair}\nجهت: ${direction}\nحجم: ${volume} لات\nحساب مقصد: #${acct.login} (${acct.server})\nحد ضرر (SL): ${slPips} پیپ\nحد سود (TP): ${tpPips} پیپ\n\nآیا تایید می‌فرمایید؟`);
             if (!confirmed) return;
 
             if (window.AppRouter) window.AppRouter.showToast(`در حال ارسال سفارش ${direction} ${pair} به MT5...`, 'info');

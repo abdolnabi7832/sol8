@@ -34,36 +34,42 @@ TYPICAL_SPREAD_PIPS = {
 
 TF_MINUTES = {"M15": 15, "H1": 60, "H4": 240, "D1": 1440}
 
-# Verified Per-Pair Bespoke Specialization Map (IS & Unseen OOS Validated)
+MGMT_PROFILES: Dict[str, dict] = {
+    "ADAPTIVE_BE095_TRAIL135": {"be_r": 0.95, "be_lock_r": 0.15, "trail_r": 1.35, "trail_dist_r": 0.45},
+    "TIGHT_BE080_TRAIL115":    {"be_r": 0.80, "be_lock_r": 0.12, "trail_r": 1.15, "trail_dist_r": 0.40},
+    "PURE_FIXED":              {"be_r": 99.0, "be_lock_r": 0.00, "trail_r": 99.0, "trail_dist_r": 0.50},
+}
+
+# Verified 28-Pair Volume-Enhanced MTF Specialization Playbook (IS 2024-03..2025-09 & OOS 2025-10..2026-11)
 PAIR_PLAYBOOK: Dict[str, dict] = {
-    "EURUSD": {"tf": "M15", "arch": "SESSION_ORB",         "sess": "LONDON", "macro": "CARRY_MACRO",  "sl_m": 2.0, "tp_m": 3.8, "max_hold": 96, "desc": "London ORB Breakout + Carry & 6-Pillar Macro Filter"},
-    "GBPUSD": {"tf": "H4",  "arch": "LONDON_SWEEP_NY",     "sess": "NY",     "macro": "MACRO_STRICT", "sl_m": 1.8, "tp_m": 3.0, "max_hold": 36, "desc": "NY Open London Range Sweep + Macro Directional Bias"},
-    "AUDUSD": {"tf": "M15", "arch": "SESSION_ORB",         "sess": "LONDON", "macro": "MACRO_STRICT", "sl_m": 2.0, "tp_m": 3.6, "max_hold": 96, "desc": "London Open Expansion Breakout + Macro Alignment"},
-    "NZDUSD": {"tf": "M15", "arch": "ZSCORE_MEANREV",      "sess": "LONDON", "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.7, "max_hold": 72, "desc": "London Overextension Z-Score Reversion + CB Shock Shield"},
-    "USDCAD": {"tf": "M15", "arch": "SESSION_ORB",         "sess": "NY",     "macro": "MACRO_FLOW",   "sl_m": 1.8, "tp_m": 3.2, "max_hold": 72, "desc": "NY US-Open London Box Breakout + CAD/USD Macro Flow"},
-    "USDCHF": {"tf": "H1",  "arch": "EXTREME_FADE",        "sess": "NY",     "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.7, "max_hold": 48, "desc": "NY Session Extreme RSI/Z20 Exhaustion Reversal"},
-    "USDJPY": {"tf": "H4",  "arch": "LONDON_SWEEP_NY",     "sess": "NY",     "macro": "NONE",         "sl_m": 1.8, "tp_m": 2.6, "max_hold": 24, "desc": "NY US-Open Liquidity Sweep of London High/Low"},
-    "EURGBP": {"tf": "M15", "arch": "EMA_PULLBACK",        "sess": "TOKYO",  "macro": "MACRO_STRICT", "sl_m": 1.8, "tp_m": 3.2, "max_hold": 96, "desc": "Asian Session Clean EMA20 Pullback + Macro Alignment"},
-    "EURAUD": {"tf": "M15", "arch": "LONDON_SWEEP_NY",     "sess": "NY",     "macro": "CARRY_MACRO",  "sl_m": 2.0, "tp_m": 3.6, "max_hold": 96, "desc": "NY Sweep of London Box + ECB/RBA Carry Divergence"},
-    "EURNZD": {"tf": "H4",  "arch": "ZSCORE_MEANREV",      "sess": "TOKYO",  "macro": "SHOCK_GUARD",  "sl_m": 1.6, "tp_m": 2.4, "max_hold": 36, "desc": "Tokyo Range Z-Score Reversion + Rate Shock Guard"},
-    "EURCAD": {"tf": "H4",  "arch": "PDH_PDL_SWEEP",       "sess": "NY",     "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.8, "max_hold": 36, "desc": "NY Sweep of Prior Day High/Low + Reclaim Close"},
-    "EURCHF": {"tf": "D1",  "arch": "DUAL_MACRO_D1",       "sess": "ALL",    "macro": "CARRY_SHOCK",  "sl_m": 1.8, "tp_m": 2.8, "max_hold": 40, "desc": "D1 Shock-Safe Exhaustion / SNB-ECB Macro Carry Pullback"},
-    "EURJPY": {"tf": "H1",  "arch": "SESSION_ORB",         "sess": "NY",     "macro": "CARRY_MACRO",  "sl_m": 2.0, "tp_m": 3.8, "max_hold": 48, "desc": "NY Session Breakout + Carry Differential Alignment"},
-    "GBPAUD": {"tf": "H4",  "arch": "LONDON_SWEEP_NY",     "sess": "NY",     "macro": "MACRO_STRICT", "sl_m": 1.8, "tp_m": 3.0, "max_hold": 36, "desc": "NY Liquidity Sweep + BoE/RBA 6-Pillar Bias"},
-    "GBPNZD": {"tf": "H4",  "arch": "EMA_PULLBACK",        "sess": "NY",     "macro": "CARRY_MACRO",  "sl_m": 2.0, "tp_m": 3.6, "max_hold": 60, "desc": "NY Trend Pullback + Carry & 6-Pillar Confluence"},
-    "GBPCAD": {"tf": "H1",  "arch": "MOMENTUM_ENGULF",     "sess": "TOKYO",  "macro": "MACRO_STRICT", "sl_m": 2.0, "tp_m": 3.4, "max_hold": 48, "desc": "Asian Momentum Confirmation with Macro Bias"},
-    "GBPCHF": {"tf": "H1",  "arch": "ZSCORE_MEANREV",      "sess": "TOKYO",  "macro": "SHOCK_GUARD",  "sl_m": 1.6, "tp_m": 2.4, "max_hold": 36, "desc": "Tokyo Mean Reversion Fade Inside Neutral Range"},
-    "GBPJPY": {"tf": "H4",  "arch": "ASIAN_SWEEP_LDN",     "sess": "LONDON", "macro": "MACRO_STRICT", "sl_m": 1.8, "tp_m": 2.7, "max_hold": 36, "desc": "London Judas Sweep of Asian Box + Macro Bias"},
-    "AUDNZD": {"tf": "D1",  "arch": "DUAL_MACRO_D1",       "sess": "ALL",    "macro": "CARRY_SHOCK",  "sl_m": 1.8, "tp_m": 2.8, "max_hold": 40, "desc": "D1 Trans-Tasman Carry Value Pullback / Overextension"},
-    "AUDCAD": {"tf": "H4",  "arch": "ZSCORE_MEANREV",      "sess": "ALL",    "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.7, "max_hold": 48, "desc": "Multi-Session Commodity Cross Z-Score Fade"},
-    "AUDCHF": {"tf": "D1",  "arch": "DUAL_MACRO_D1",       "sess": "ALL",    "macro": "CARRY_SHOCK",  "sl_m": 1.8, "tp_m": 2.8, "max_hold": 40, "desc": "D1 Commodity vs Safe-Haven Macro Mean Reversion"},
-    "AUDJPY": {"tf": "H4",  "arch": "SESSION_ORB",         "sess": "NY",     "macro": "CARRY_MACRO",  "sl_m": 2.0, "tp_m": 3.8, "max_hold": 48, "desc": "NY Session Breakout + Risk-On Carry Alignment"},
-    "NZDCAD": {"tf": "H4",  "arch": "ZSCORE_MEANREV",      "sess": "LONDON", "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.7, "max_hold": 36, "desc": "London Cross Mean Reversion + Shock Guard"},
-    "NZDCHF": {"tf": "H1",  "arch": "ZSCORE_MEANREV",      "sess": "LONDON", "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.7, "max_hold": 36, "desc": "London Box Z-Score Reversion + Shock Guard"},
-    "NZDJPY": {"tf": "H4",  "arch": "SESSION_ORB",         "sess": "LONDON", "macro": "CARRY_MACRO",  "sl_m": 2.0, "tp_m": 3.8, "max_hold": 48, "desc": "London Open Carry Breakout"},
-    "CADCHF": {"tf": "H4",  "arch": "EXTREME_FADE",        "sess": "ALL",    "macro": "SHOCK_GUARD",  "sl_m": 1.8, "tp_m": 2.7, "max_hold": 60, "desc": "Extreme RSI/Z20 Exhaustion Reversal + Shock Guard"},
-    "CADJPY": {"tf": "M15", "arch": "LONDON_SWEEP_NY",     "sess": "NY",     "macro": "MACRO_STRICT", "sl_m": 1.8, "tp_m": 3.0, "max_hold": 72, "desc": "NY Sweep of London High/Low + BoC/BoJ Macro Alignment"},
-    "CHFJPY": {"tf": "H4",  "arch": "LONDON_SWEEP_NY",     "sess": "NY",     "macro": "MACRO_STRICT", "sl_m": 1.8, "tp_m": 3.0, "max_hold": 36, "desc": "NY Sweep of London Box + Safe-Haven Macro Divergence"},
+    "EURUSD": {"tf": "M15", "arch": "VOL_BREAKOUT_ORB",  "sess": "LONDON", "macro": "NONE",         "vol_gate": "NONE",       "mgmt": "TIGHT_BE080_TRAIL115",    "sl_m": 1.6, "tp_m": 3.0, "max_hold": 80, "desc": "M15 London Box Volume-Confirmed Breakout (VWAP+RVOL+BE@0.8R)"},
+    "GBPUSD": {"tf": "M15", "arch": "VOL_BREAKOUT_ORB",  "sess": "LDN_NY", "macro": "SHOCK_GUARD",  "vol_gate": "NONE",       "mgmt": "TIGHT_BE080_TRAIL115",    "sl_m": 1.6, "tp_m": 3.0, "max_hold": 80, "desc": "M15 London/NY Box Volume Breakout + Shock Shield"},
+    "AUDUSD": {"tf": "M15", "arch": "VOL_BREAKOUT_ORB",  "sess": "LDN_NY", "macro": "MACRO_FLOW",   "vol_gate": "NONE",       "mgmt": "PURE_FIXED",              "sl_m": 1.6, "tp_m": 3.0, "max_hold": 80, "desc": "M15 LDN/NY High-RVOL Breakout + Macro Flow"},
+    "NZDUSD": {"tf": "H1",  "arch": "SESSION_ORB",       "sess": "LONDON", "macro": "SHOCK_GUARD",  "vol_gate": "OBV_VWAP",   "mgmt": "ADAPTIVE_BE095_TRAIL135", "sl_m": 1.6, "tp_m": 3.0, "max_hold": 56, "desc": "H1 London ORB + OBV/VWAP Slope + Adaptive Trail"},
+    "USDCAD": {"tf": "M15", "arch": "EMA_PULLBACK",      "sess": "NY",     "macro": "SHOCK_GUARD",  "vol_gate": "RVOL_SURGE", "mgmt": "PURE_FIXED",              "sl_m": 1.6, "tp_m": 2.8, "max_hold": 80, "desc": "M15 NY Session EMA20 Pullback + RVOL Surge"},
+    "USDCHF": {"tf": "H1",  "arch": "EXTREME_FADE",      "sess": "ALL",    "macro": "NONE",         "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.4, "max_hold": 50, "desc": "H1 RSI/Z20 Exhaustion + Volume Absorption Fade"},
+    "USDJPY": {"tf": "M15", "arch": "VSA_STOP_HUNT",     "sess": "NY",     "macro": "SHOCK_GUARD",  "vol_gate": "NONE",       "mgmt": "TIGHT_BE080_TRAIL115",    "sl_m": 1.5, "tp_m": 2.6, "max_hold": 64, "desc": "M15 NY VSA Liquidity Sweep Absorption + Tight Trail"},
+    "EURGBP": {"tf": "H1",  "arch": "CLIMAX_VWAP_REV",   "sess": "NY",     "macro": "MACRO_FLOW",   "vol_gate": "NONE",       "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.4, "max_hold": 44, "desc": "H1 NY Climax Volume Reversion to Session VWAP"},
+    "EURAUD": {"tf": "M15", "arch": "LONDON_SWEEP_NY",   "sess": "NY",     "macro": "MACRO_FLOW",   "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.6, "max_hold": 64, "desc": "M15 NY Sweep of London Box + Volume Absorption"},
+    "EURNZD": {"tf": "H1",  "arch": "VSA_STOP_HUNT",     "sess": "LONDON", "macro": "MACRO_STRICT", "vol_gate": "OBV_VWAP",   "mgmt": "PURE_FIXED",              "sl_m": 1.6, "tp_m": 2.9, "max_hold": 50, "desc": "H1 London VSA Stop-Hunt Reclaim + OBV Confirmation"},
+    "EURCAD": {"tf": "H1",  "arch": "SESSION_ORB",       "sess": "LDN_NY", "macro": "MACRO_FLOW",   "vol_gate": "OBV_VWAP",   "mgmt": "ADAPTIVE_BE095_TRAIL135", "sl_m": 1.6, "tp_m": 3.0, "max_hold": 56, "desc": "H1 LDN/NY Session ORB + OBV/VWAP + Adaptive Trail"},
+    "EURCHF": {"tf": "H4",  "arch": "ZSCORE_MEANREV",    "sess": "NY",     "macro": "MACRO_STRICT", "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.3, "max_hold": 32, "desc": "H4 NY Mean Reversion + Volume Absorption + Macro Strict"},
+    "EURJPY": {"tf": "M15", "arch": "SESSION_ORB",       "sess": "LONDON", "macro": "SHOCK_GUARD",  "vol_gate": "RVOL_SURGE", "mgmt": "ADAPTIVE_BE095_TRAIL135", "sl_m": 1.6, "tp_m": 3.0, "max_hold": 80, "desc": "M15 London ORB + RVOL Surge + Adaptive Trail"},
+    "GBPAUD": {"tf": "H4",  "arch": "EMA_PULLBACK",      "sess": "LONDON", "macro": "CARRY_MACRO",  "vol_gate": "RVOL_SURGE", "mgmt": "TIGHT_BE080_TRAIL115",    "sl_m": 1.6, "tp_m": 2.8, "max_hold": 40, "desc": "H4 London EMA Pullback + RVOL Surge + Carry Filter"},
+    "GBPNZD": {"tf": "H1",  "arch": "EMA_PULLBACK",      "sess": "LONDON", "macro": "CARRY_MACRO",  "vol_gate": "OBV_VWAP",   "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.7, "max_hold": 56, "desc": "H1 London EMA Pullback + OBV/VWAP + Carry Alignment"},
+    "GBPCAD": {"tf": "H1",  "arch": "EMA_PULLBACK",      "sess": "TOKYO",  "macro": "MACRO_STRICT", "vol_gate": "OBV_VWAP",   "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.7, "max_hold": 56, "desc": "H1 Tokyo EMA Pullback + OBV/VWAP + Macro Strict"},
+    "GBPCHF": {"tf": "H1",  "arch": "EMA_PULLBACK",      "sess": "TOKYO",  "macro": "MACRO_STRICT", "vol_gate": "RVOL_SURGE", "mgmt": "PURE_FIXED",              "sl_m": 1.6, "tp_m": 2.8, "max_hold": 56, "desc": "H1 Tokyo EMA Pullback + RVOL Surge + Macro Strict"},
+    "GBPJPY": {"tf": "H1",  "arch": "ZSCORE_MEANREV",    "sess": "LDN_NY", "macro": "MACRO_STRICT", "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.3, "max_hold": 44, "desc": "H1 LDN/NY Z-Score Fade + Absorption Volume + Macro"},
+    "AUDNZD": {"tf": "H1",  "arch": "LONDON_SWEEP_NY",   "sess": "TOKYO",  "macro": "NONE",         "vol_gate": "OBV_VWAP",   "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.5, "max_hold": 48, "desc": "H1 Range Sweep Reclaim + OBV/VWAP Filter"},
+    "AUDCAD": {"tf": "H1",  "arch": "EXTREME_FADE",      "sess": "LDN_NY", "macro": "NONE",         "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.4, "max_hold": 50, "desc": "H1 LDN/NY Exhaustion Fade + Absorption Volume"},
+    "AUDCHF": {"tf": "H1",  "arch": "ZSCORE_MEANREV",    "sess": "TOKYO",  "macro": "NONE",         "vol_gate": "ABSORB_VOL", "mgmt": "ADAPTIVE_BE095_TRAIL135", "sl_m": 1.5, "tp_m": 2.3, "max_hold": 44, "desc": "H1 Tokyo Z-Score Reversion + Absorption Volume + Trail"},
+    "AUDJPY": {"tf": "H1",  "arch": "EMA_PULLBACK",      "sess": "NY",     "macro": "SHOCK_GUARD",  "vol_gate": "OBV_VWAP",   "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.7, "max_hold": 56, "desc": "H1 NY EMA Pullback + OBV/VWAP + Shock Guard"},
+    "NZDCAD": {"tf": "H4",  "arch": "ZSCORE_MEANREV",    "sess": "LONDON", "macro": "MACRO_STRICT", "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.3, "max_hold": 32, "desc": "H4 London Z-Score Reversion + Absorption + Macro"},
+    "NZDCHF": {"tf": "H1",  "arch": "ZSCORE_MEANREV",    "sess": "NY",     "macro": "MACRO_STRICT", "vol_gate": "ABSORB_VOL", "mgmt": "TIGHT_BE080_TRAIL115",    "sl_m": 1.5, "tp_m": 2.3, "max_hold": 44, "desc": "H1 NY Z-Score Fade + Absorption + Tight BE/Trail"},
+    "NZDJPY": {"tf": "H4",  "arch": "SESSION_ORB",       "sess": "LONDON", "macro": "CARRY_MACRO",  "vol_gate": "OBV_VWAP",   "mgmt": "ADAPTIVE_BE095_TRAIL135", "sl_m": 1.6, "tp_m": 3.0, "max_hold": 40, "desc": "H4 London Carry Breakout + OBV/VWAP + Adaptive Trail"},
+    "CADCHF": {"tf": "H4",  "arch": "ZSCORE_MEANREV",    "sess": "LONDON", "macro": "SHOCK_GUARD",  "vol_gate": "ABSORB_VOL", "mgmt": "PURE_FIXED",              "sl_m": 1.5, "tp_m": 2.3, "max_hold": 32, "desc": "H4 London Z-Score Fade + Absorption Volume + Shock Guard"},
+    "CADJPY": {"tf": "H4",  "arch": "ZSCORE_MEANREV",    "sess": "NY",     "macro": "NONE",         "vol_gate": "ABSORB_VOL", "mgmt": "ADAPTIVE_BE095_TRAIL135", "sl_m": 1.5, "tp_m": 2.3, "max_hold": 32, "desc": "H4 NY Z-Score Fade + Absorption Volume + Adaptive Trail"},
+    "CHFJPY": {"tf": "H4",  "arch": "VWAP_PULLBACK_VOL", "sess": "ALL",    "macro": "MACRO_FLOW",   "vol_gate": "NONE",       "mgmt": "TIGHT_BE080_TRAIL115",    "sl_m": 1.5, "tp_m": 2.7, "max_hold": 36, "desc": "H4 Institutional VWAP Volume Pullback + Tight Trail"},
 }
 
 
@@ -178,11 +184,76 @@ def compute_full_indicators(bars: List[dict]) -> Optional[dict]:
         if day_k in day_lon:
             lon_hi[i], lon_lo[i] = day_lon[day_k]
 
+    # Institutional Volume Trading Pillars (Live MT5 tick_volume or Range-Activity Fallback)
+    raw_vols = [float(b.get("volume", b.get("tick_volume", 0.0)) or 0.0) for b in bars]
+    has_real_vol = sum(1 for v in raw_vols if v > 0.0) > (n * 0.45)
+    vols = []
+    for i in range(n):
+        if has_real_vol and raw_vols[i] > 0:
+            vols.append(raw_vols[i])
+        elif has_real_vol and i > 0:
+            vols.append(vols[-1])
+        else:
+            a_i = max(atr14[i], 1e-9)
+            r_act = abs(highs[i] - lows[i]) / a_i
+            c_act = abs(closes[i] - (closes[i - 1] if i > 0 else opens[i])) / a_i
+            vols.append(max(0.2, min(5.0, 0.65 * r_act + 0.35 * c_act)) * 1000.0)
+
+    rvol = [1.0] * n
+    vdelta = [0.0] * n
+    obv = [0.0] * n
+    vwap = [closes[0]] * n
+    vwap_z = [0.0] * n
+    cpos_arr = [0.5] * n
+
+    for i in range(n):
+        w_start = max(0, i - 19)
+        v_ma = sum(vols[w_start:i + 1]) / max(1, (i - w_start + 1))
+        rv = min(6.0, max(0.1, vols[i] / max(v_ma, 1e-9)))
+        rvol[i] = rv
+        rng = highs[i] - lows[i]
+        cpos = ((closes[i] - lows[i]) / rng) if rng > 1e-12 else 0.5
+        clv = (((closes[i] - lows[i]) - (highs[i] - closes[i])) / rng) if rng > 1e-12 else 0.0
+        cpos_arr[i] = cpos
+        vdelta[i] = clv * rv
+        if i == 0:
+            obv[0] = vols[0]
+        else:
+            obv[i] = obv[i - 1] + (vols[i] if closes[i] > closes[i - 1] else (-vols[i] if closes[i] < closes[i - 1] else 0.0))
+
+    obv_e5 = ema_series(obv, 5)
+    obv_e15 = ema_series(obv, 15)
+    obv_dir = [1 if obv_e5[i] > obv_e15[i] else -1 for i in range(n)]
+
+    # Session-Anchored VWAP (reset UTC 00:00 on intraday series, 20-bar rolling on D1)
+    is_intraday = (n > 20 and dts[1] is not None and dts[0] is not None and (dts[1] - dts[0]).total_seconds() < 80000)
+    cur_day = None
+    cum_pv = 0.0
+    cum_v = 0.0
+    for i in range(n):
+        tp_i = (highs[i] + lows[i] + closes[i]) / 3.0
+        if is_intraday and dts[i] is not None:
+            dk = dts[i].date()
+            if dk != cur_day:
+                cur_day = dk
+                cum_pv = 0.0
+                cum_v = 0.0
+            cum_pv += tp_i * vols[i]
+            cum_v += vols[i]
+            vwap[i] = cum_pv / max(cum_v, 1e-9)
+        else:
+            ws = max(0, i - 19)
+            r_pv = sum(((highs[k] + lows[k] + closes[k]) / 3.0) * vols[k] for k in range(ws, i + 1))
+            r_v = sum(vols[ws:i + 1])
+            vwap[i] = r_pv / max(r_v, 1e-9)
+        vwap_z[i] = (closes[i] - vwap[i]) / atr14[i] if atr14[i] > 1e-12 else 0.0
+
     return {
         "bars": bars, "dts": dts,
-        "opens": opens, "highs": highs, "lows": lows, "closes": closes,
+        "opens": opens, "highs": highs, "lows": lows, "closes": closes, "volumes": vols,
         "ema20": ema20, "ema50": ema50, "ema200": ema200,
         "atr14": atr14, "rsi14": rsi14, "adx14": adx14, "z20": z20,
+        "rvol": rvol, "vdelta": vdelta, "obv_dir": obv_dir, "vwap": vwap, "vwap_z": vwap_z, "cpos": cpos_arr,
         "asia_hi": asia_hi, "asia_lo": asia_lo,
         "lon_hi": lon_hi, "lon_lo": lon_lo,
     }
@@ -338,6 +409,48 @@ def evaluate_bespoke_signal(
         elif (carry_diff <= -1.25 and macro_delta <= -1.5 and chg_diff <= 0.25) and c < e200 and z >= 0.75 and rsi >= 52.0 and c < o and c < pc and rsi < prsi:
             action = "SELL"
 
+    elif arch == "VWAP_PULLBACK_VOL":
+        rv_i = ind["rvol"][i]; vd_i = ind["vdelta"][i]; ob_i = ind["obv_dir"][i]; vw_i = ind["vwap"][i]
+        if allow_buy and e20 > e50 and c > e200 and lo <= max(vw_i, e20) and c > o and rv_i >= 1.05 and vd_i >= 0.15 and ob_i >= 0 and rsi <= 58.0: action = "BUY"
+        elif allow_sell and e20 < e50 and c < e200 and hi >= min(vw_i, e20) and c < o and rv_i >= 1.05 and vd_i <= -0.15 and ob_i <= 0 and rsi >= 42.0: action = "SELL"
+
+    elif arch == "VSA_STOP_HUNT":
+        rv_i = ind["rvol"][i]; cpos = ind["cpos"][i]
+        ah, al = ind["asia_hi"][i], ind["asia_lo"][i]
+        lh, ll = ind["lon_hi"][i], ind["lon_lo"][i]
+        bh = lh if (dt.hour >= 13 and not math.isnan(lh)) else (ah if not math.isnan(ah) else pdh)
+        bl = ll if (dt.hour >= 13 and not math.isnan(ll)) else (al if not math.isnan(al) else pdl)
+        if not math.isnan(bh) and not math.isnan(bl):
+            if allow_buy and lo < bl and c > bl and cpos >= 0.58 and rv_i >= 1.05: action = "BUY"
+            elif allow_sell and hi > bh and c < bh and cpos <= 0.42 and rv_i >= 1.05: action = "SELL"
+
+    elif arch == "VOL_BREAKOUT_ORB":
+        rv_i = ind["rvol"][i]; vd_i = ind["vdelta"][i]; vw_i = ind["vwap"][i]
+        bh = ind["asia_hi"][i] if dt.hour < 13 else ind["lon_hi"][i]
+        bl = ind["asia_lo"][i] if dt.hour < 13 else ind["lon_lo"][i]
+        if not math.isnan(bh) and not math.isnan(bl):
+            if allow_buy and c > bh and pc <= bh and c > vw_i and rv_i >= 1.15 and vd_i >= 0.25 and adx >= 16.0: action = "BUY"
+            elif allow_sell and c < bl and pc >= bl and c < vw_i and rv_i >= 1.15 and vd_i <= -0.25 and adx >= 16.0: action = "SELL"
+
+    elif arch == "CLIMAX_VWAP_REV":
+        rv_i = ind["rvol"][i]; vz_i = ind["vwap_z"][i]; cpos = ind["cpos"][i]
+        if allow_buy and vz_i <= -1.25 and rsi <= 34.0 and c > o and rv_i >= 1.15 and cpos >= 0.55: action = "BUY"
+        elif allow_sell and vz_i >= 1.25 and rsi >= 66.0 and c < o and rv_i >= 1.15 and cpos <= 0.45: action = "SELL"
+
+    # Institutional Volume Confirmation Filter Gate
+    vol_gate = cfg.get("vol_gate", "NONE")
+    rv_i = ind["rvol"][i]; vd_i = ind["vdelta"][i]; ob_i = ind["obv_dir"][i]; vz_i = ind["vwap_z"][i]; cpos = ind["cpos"][i]
+    if action and vol_gate != "NONE":
+        if vol_gate == "RVOL_SURGE":
+            if rv_i < 1.10 or (action == "BUY" and vd_i < 0.05) or (action == "SELL" and vd_i > -0.05):
+                action = None
+        elif vol_gate in ("ABSORB_VOL", "ABSORB_OR_SURGE"):
+            if not (rv_i >= 1.05 and ((action == "BUY" and cpos >= 0.52) or (action == "SELL" and cpos <= 0.48))):
+                action = None
+        elif vol_gate == "OBV_VWAP":
+            if (action == "BUY" and (ob_i < 0 or vz_i > 2.4)) or (action == "SELL" and (ob_i > 0 or vz_i < -2.4)):
+                action = None
+
     if not action:
         return None
 
@@ -346,8 +459,11 @@ def evaluate_bespoke_signal(
     if bar_idx is None and drift > 0.60 * atr:
         return None
 
+    mgmt_key = cfg.get("mgmt", "ADAPTIVE_BE095_TRAIL135")
+    mgmt_cfg = MGMT_PROFILES.get(mgmt_key, MGMT_PROFILES["ADAPTIVE_BE095_TRAIL135"])
     news_bonus = 0.6 if ((post_news_bias == 1 and action == "BUY") or (post_news_bias == -1 and action == "SELL")) else 0.0
-    conviction = 2.0 + abs(macro_delta) * 0.35 + abs(carry_diff) * 0.15 + news_bonus
+    vol_bonus = min(0.6, max(0.0, (rv_i - 1.0) * 0.4))
+    conviction = 2.0 + abs(macro_delta) * 0.35 + abs(carry_diff) * 0.15 + news_bonus + vol_bonus
 
     return {
         "pair": pair,
@@ -355,6 +471,9 @@ def evaluate_bespoke_signal(
         "tf": cfg["tf"],
         "arch": arch,
         "sess": sess,
+        "vol_gate": vol_gate,
+        "mgmt": mgmt_key,
+        **mgmt_cfg,
         "setup": f"{cfg['tf']}:{arch}({sess})",
         "conviction": round(conviction, 3),
         "bar_key": str(bars[i].get("time") or bars[i].get("date") or dt.strftime("%Y-%m-%d %H:%M")),
@@ -366,4 +485,8 @@ def evaluate_bespoke_signal(
         "carry": round(carry_diff, 2),
         "rsi14": round(rsi, 1),
         "z20": round(z, 2),
+        "rvol": round(rv_i, 2),
+        "vwap_z": round(vz_i, 2),
+        "vdelta": round(vd_i, 2),
+        "obv_dir": int(ob_i),
     }

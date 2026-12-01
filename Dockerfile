@@ -24,10 +24,23 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHON_VERSION=3.12.8 \
     PATH="/opt/wine-stable/bin:/usr/lib/wine:${PATH}"
 
-# 1. Install Virtual Display, Lightweight WM (openbox), X11 automation & Pinned WineHQ Stable 9.0
-#    (Wine 10/11 trigger MetaTrader 5 false-positive "A debugger has been found" exit on terminal64.exe)
+# 1. Configure IPv4-forced Apt with Automatic Multi-Mirror Failover (prevents Railway IPv6/archive.ubuntu timeouts)
+#    and install Pinned WineHQ Stable 9.0 (Wine 10/11 trigger MT5 false-positive debugger exit on terminal64.exe)
 RUN dpkg --add-architecture i386 && \
-    apt-get update && \
+    printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "6";\nAcquire::http::Timeout "25";\nAcquire::https::Timeout "25";\n' > /etc/apt/apt.conf.d/99railway-net && \
+    set -eux; \
+    apt_ok=0; \
+    for mirror in \
+        "http://mirror.rackspace.com/ubuntu" \
+        "http://azure.archive.ubuntu.com/ubuntu" \
+        "http://mirrors.edge.kernel.org/ubuntu" \
+        "http://us.archive.ubuntu.com/ubuntu" \
+        "http://archive.ubuntu.com/ubuntu"; do \
+        printf "deb %s jammy main restricted universe multiverse\ndeb %s jammy-updates main restricted universe multiverse\ndeb http://security.ubuntu.com/ubuntu jammy-security main restricted universe multiverse\n" "$mirror" "$mirror" > /etc/apt/sources.list; \
+        if apt-get update -o Acquire::ForceIPv4=true; then apt_ok=1; break; fi; \
+        sleep 2; \
+    done; \
+    [ "$apt_ok" -eq 1 ] && \
     apt-get install -y --no-install-recommends \
         xvfb \
         xauth \
@@ -46,9 +59,9 @@ RUN dpkg --add-architecture i386 && \
         ca-certificates \
         procps && \
     mkdir -pm755 /etc/apt/keyrings && \
-    curl -fsSL https://dl.winehq.org/wine-builds/winehq.key -o /etc/apt/keyrings/winehq-archive.key && \
-    curl -fsSL https://dl.winehq.org/wine-builds/ubuntu/dists/jammy/winehq-jammy.sources -o /etc/apt/sources.list.d/winehq-jammy.sources && \
-    apt-get update && \
+    curl -4 -fsSL --retry 5 --retry-delay 2 https://dl.winehq.org/wine-builds/winehq.key -o /etc/apt/keyrings/winehq-archive.key && \
+    curl -4 -fsSL --retry 5 --retry-delay 2 https://dl.winehq.org/wine-builds/ubuntu/dists/jammy/winehq-jammy.sources -o /etc/apt/sources.list.d/winehq-jammy.sources && \
+    apt-get update -o Acquire::ForceIPv4=true && \
     apt-get install -y --install-recommends \
         winehq-stable=9.0.0.0~jammy-1 \
         wine-stable=9.0.0.0~jammy-1 \
@@ -59,7 +72,7 @@ RUN dpkg --add-architecture i386 && \
 # 2. Install Embeddable Windows Python 3.12 + Official MetaTrader5 & NumPy Wheels into /app/winepy
 COPY mt5_runtime_dlls/ /app/mt5_runtime_dlls/
 RUN mkdir -p /app/winepy/Lib/site-packages && \
-    curl -fsSL -o /tmp/python-embed.zip "https://www.python.org/ftp/python/${PYTHON_VERSION}/python-${PYTHON_VERSION}-embed-amd64.zip" && \
+    curl -4 -fsSL --retry 5 --retry-delay 2 -o /tmp/python-embed.zip "https://www.python.org/ftp/python/${PYTHON_VERSION}/python-${PYTHON_VERSION}-embed-amd64.zip" && \
     unzip -q /tmp/python-embed.zip -d /app/winepy && \
     rm -f /tmp/python-embed.zip && \
     sed -i 's/^#import site/import site/' /app/winepy/python312._pth && \

@@ -90,17 +90,16 @@ public class AuthController {
 
     @PostMapping("/update-credentials")
     public ResponseEntity<?> updateCredentials(@RequestBody UpdateCredentialsRequest req) {
-        UserSettingsEntity settings = userSettingsRepository.findByUserIdentifier("DEFAULT_USER").orElse(null);
-        if (settings == null) {
-            return ResponseEntity.status(404).body(Map.of("error", "تنظیمات کاربر یافت نشد"));
-        }
+        UserSettingsEntity settings = userSettingsRepository.findByUserIdentifier("DEFAULT_USER")
+                .orElseGet(() -> userSettingsRepository.save(new UserSettingsEntity()));
 
         String currentPass = settings.getPasswordHash() != null && !settings.getPasswordHash().isBlank() ? settings.getPasswordHash() : "admin";
         if (req.currentPassword() == null || !currentPass.equals(req.currentPassword().trim())) {
             return ResponseEntity.badRequest().body(Map.of("error", "رمز عبور فعلی مطابقت ندارد."));
         }
 
-        if (req.newUsername() != null && !req.newUsername().trim().isBlank()) {
+        if (req.newUsername() != null && !req.newUsername().trim().isBlank()
+                && !"Guest Analyst".equalsIgnoreCase(req.newUsername().trim())) {
             settings.setUsername(req.newUsername().trim());
         }
 
@@ -111,13 +110,17 @@ public class AuthController {
             settings.setPasswordHash(req.newPassword().trim());
         }
 
-        userSettingsRepository.save(settings);
+        // Rotate authToken cleanly and return it so client session immediately stays authorized
+        String freshToken = UUID.randomUUID().toString();
+        settings.setAuthToken(freshToken);
+        userSettingsRepository.saveAndFlush(settings);
         syncService.syncAllFiles();
 
         return ResponseEntity.ok(Map.of(
                 "status", "SUCCESS",
                 "message", "اطلاعات ورود (نام کاربری / رمز عبور) با موفقیت به‌روزرسانی شد.",
-                "username", settings.getUsername()
+                "username", settings.getUsername(),
+                "token", freshToken
         ));
     }
 

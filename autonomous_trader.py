@@ -579,7 +579,8 @@ class AutonomousTrader:
             if balance < 500.0:
                 lots = vol_min
                 risk_usd = sl_pips * pip_val_per_lot * lots
-                budget_cap = max(13.8, equity * 0.14)
+                # Strict $6.50 / 7.5% single-trade loss cap on micro accounts (prevents -12% SL drawdowns!)
+                budget_cap = max(6.50, equity * 0.075)
                 if risk_usd > budget_cap:
                     self._record_decision(
                         f"Skipped {pair} {action} ({cand['setup']}): 0.01L risk ${risk_usd:.2f} > ${budget_cap:.2f} cap"
@@ -604,18 +605,30 @@ class AutonomousTrader:
                         "direction": action,
                         "setup": cand["setup"],
                         "tf": cand["tf"],
+                        "vol_gate": cand.get("vol_gate", "NONE"),
+                        "rvol": cand.get("rvol", 1.0),
+                        "vwap_z": cand.get("vwap_z", 0.0),
+                        "mgmt": cand.get("mgmt", "ADAPTIVE_BE095_TRAIL135"),
+                        "be_r": cand.get("be_r", 0.95),
+                        "be_lock_r": cand.get("be_lock_r", 0.15),
+                        "trail_r": cand.get("trail_r", 1.35),
+                        "trail_dist_r": cand.get("trail_dist_r", 0.45),
                         "entry_price": float(res.get("price") or 0.0),
+                        "sl_price": float(res.get("sl") or 0.0),
+                        "tp_price": float(res.get("tp") or 0.0),
                         "sl_pips": sl_pips,
                         "tp_pips": tp_pips,
                         "atr_pips": round(atr_pips, 1),
                         "be_locked": False,
+                        "mfe_r": 0.0,
+                        "mae_r": 0.0,
                         "opened_epoch": int(time.time()),
                         "max_hold_minutes": max_hold_min,
                         "opened_at": now_str,
                     }
                 msg = (
                     f"AUTOPILOT ENTERED {action} {lots} {pair} #{ticket} @ {res.get('price')} "
-                    f"[{cand['setup']} | SL={sl_pips}p TP={tp_pips}p | d={cand['delta']}]"
+                    f"[{cand['setup']} | SL={sl_pips}p TP={tp_pips}p | d={cand['delta']} RVOL={cand.get('rvol', 1.0)}x]"
                 )
                 self.engine.log_event(f"🤖 {msg}")
                 self._record_decision(msg)

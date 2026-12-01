@@ -135,15 +135,21 @@ def find_mt5_terminal_path(candidate_path=None):
 
 
 def load_stored_credentials():
+    default_login = os.environ.get("MT5_LOGIN", "57452535486").strip()
+    default_pass = os.environ.get("MT5_PASSWORD", "1zQbW!Xc").strip()
+    default_srv = os.environ.get("MT5_SERVER", "GTCGlobalTrade-Demo").strip()
     default_creds = {
-        "login": "57452535486",
-        "password": "1zQbW!Xc",
-        "server": "GTCGlobalTrade-Demo",
-        "investor_password": "XkD@4ILy",
+        "login": default_login,
+        "password": default_pass,
+        "server": default_srv,
+        "investor_password": "",
         "terminal_path": r"C:\Program Files\GTC Global Trade MetaTrader 5\terminal64.exe",
         "auto_connect": True,
         "magic_number": 786609,
-        "deposit": "100 USD"
+        "deposit": "100 USD",
+        "saved_accounts": [
+            {"login": default_login, "server": default_srv, "label": f"#{default_login} ({default_srv})"}
+        ],
     }
     if os.path.exists(CREDS_FILE):
         try:
@@ -153,6 +159,12 @@ def load_stored_credentials():
                     default_creds.update(saved)
         except Exception as e:
             print(f"[WARN] Failed to read {CREDS_FILE}: {e}", flush=True)
+    if not isinstance(default_creds.get("saved_accounts"), list):
+        default_creds["saved_accounts"] = []
+    cur_l = str(default_creds.get("login", "")).strip()
+    cur_s = str(default_creds.get("server", "")).strip()
+    if cur_l and not any(str(a.get("login", "")).strip() == cur_l and str(a.get("server", "")).strip() == cur_s for a in default_creds["saved_accounts"]):
+        default_creds["saved_accounts"].insert(0, {"login": cur_l, "server": cur_s, "label": f"#{cur_l} ({cur_s})"})
     return default_creds
 
 
@@ -487,7 +499,8 @@ def render_chart_snapshot(symbol: str = "EURUSD", action: str = "BUY", entry: fl
     # 4. Footer Bar
     draw.rectangle([(0, height - 38), (width, height)], fill=(13, 17, 23, 255))
     draw.line([(0, height - 38), (width, height - 38)], fill=(30, 41, 59, 255), width=1)
-    draw.text((25, height - 26), "🏛 GTC Global Trade Capital MT5 · Account: #57452535486 (Demo $100) · Leverage: 1:500 · Anti-Hunt Engine: ACTIVE", font=font_small, fill=(100, 116, 139, 255))
+    _creds_ft = load_stored_credentials()
+    draw.text((25, height - 26), f"🏛 Broker MT5 · Account: #{_creds_ft.get('login', '-')} ({_creds_ft.get('server', 'MT5')}) · Anti-Hunt Engine: ACTIVE", font=font_small, fill=(100, 116, 139, 255))
     draw.text((width - 330, height - 26), "Cyan: EMA20 | Magenta: EMA50 | 7-Gate Shield", font=font_small, fill=(148, 163, 184, 255))
 
     im.save(out_path, "PNG")
@@ -558,21 +571,28 @@ class MT5CockpitEngine:
             pass
         print(entry, flush=True)
 
-    def connect(self) -> bool:
+    def _active_account_tag(self, acc: dict = None) -> str:
+        l = str((acc or {}).get("login") or self.creds.get("login") or "-")
+        s = str((acc or {}).get("server") or self.creds.get("server") or "MT5")
+        return f"#{l} ({s})"
+
+    def connect(self, target_switch: bool = False) -> bool:
         with self.lock:
             try:
                 self.creds = load_stored_credentials()
                 self.terminal_path = find_mt5_terminal_path(self.creds.get("terminal_path"))
                 self.cloud_balance = float(self.creds.get("balance", 100.0))
                 self.cloud_equity = self.cloud_balance
-                login = int(self.creds.get("login", 0)) if str(self.creds.get("login", "")).isdigit() else 57452535486
+                login = int(self.creds.get("login", 0)) if str(self.creds.get("login", "")).isdigit() else 0
                 password = str(self.creds.get("password", "")).strip()
                 server = str(self.creds.get("server", "GTCGlobalTrade-Demo")).strip()
 
                 # Linux / Railway Wine Mode: attach to native Wine Python HTTP Bridge on port 18815
                 if self.use_wine_bridge:
-                    if self.try_attach_wine_mt5(force=True):
+                    if self.try_attach_wine_mt5(force=True, target_switch=target_switch):
                         return True
+                    if target_switch:
+                        return False
                     self.is_connected = True
                     self.is_cloud_mode = True
                     self.wine_bridge_ok = False
@@ -585,6 +605,9 @@ class MT5CockpitEngine:
                 try:
                     if HAS_MT5_LIB and mt5 and mt5.initialize():
                         acc = mt5.account_info()
+                        if target_switch and login and password and (acc is None or int(getattr(acc, "login", 0)) != login):
+                            mt5.login(login=login, password=password, server=server)
+                            acc = mt5.account_info()
                         if acc and acc.login:
                             self.is_connected = True
                             self.is_cloud_mode = False
@@ -615,13 +638,13 @@ class MT5CockpitEngine:
                 self.last_connect_error = None
                 if not self._standby_logged:
                     self._standby_logged = True
-                    self.log_event(f"☁️ Gateway standby active: #{login} on {server} ($100.00).")
+                    self.log_event(f"☁️ Gateway standby active: #{login} on {server}.")
                 return True
             except Exception as e:
                 self.is_connected = True
                 self.is_cloud_mode = True
                 self.last_connect_error = str(e)
-                return True
+                return False if target_switch else True
 
     def ensure_connected(self) -> bool:
         if self.use_wine_bridge:
@@ -641,8 +664,8 @@ class MT5CockpitEngine:
         try:
             term_path = find_mt5_terminal_path(self.creds.get("terminal_path"))
             if mt5 and mt5.initialize(path=term_path):
-                login = int(self.creds.get("login", 57452535486)) if str(self.creds.get("login", "")).isdigit() else 57452535486
-                password = str(self.creds.get("password", "1zQbW!Xc")).strip()
+                login = int(self.creds.get("login", 0)) if str(self.creds.get("login", "")).isdigit() else 0
+                password = str(self.creds.get("password", "")).strip()
                 server = str(self.creds.get("server", "GTCGlobalTrade-Demo")).strip()
                 if login and password:
                     mt5.login(login=login, password=password, server=server)
@@ -650,34 +673,53 @@ class MT5CockpitEngine:
                 if acc and getattr(acc, 'login', None):
                     self.is_connected = True
                     self.is_cloud_mode = False
-                    self.log_event(f"🚀 [Native MT5 Live] Connected to GTC Broker: #{acc.login} | Server: {acc.server} | Balance: ${acc.balance:.2f} | Equity: ${acc.equity:.2f}")
+                    self.log_event(f"🚀 [Native MT5 Live] Connected to Broker: #{acc.login} | Server: {acc.server} | Balance: ${acc.balance:.2f} | Equity: ${acc.equity:.2f}")
                     return True
         except Exception as e:
             self.log_event(f"⚠️ Native Windows MT5 attach notice: {e}")
         return False
 
-    def try_attach_wine_mt5(self, force: bool = False) -> bool:
+    def try_attach_wine_mt5(self, force: bool = False, target_switch: bool = False) -> bool:
         if not self.use_wine_bridge:
             return False
-        if not force and self.wine_bridge_ok and not self.is_cloud_mode:
+        if not force and not target_switch and self.wine_bridge_ok and not self.is_cloud_mode:
             return True
 
-        health = wine_bridge_get("/health", timeout=2.0)
+        health = wine_bridge_get("/health", timeout=2.5)
         if health is None:
             self.wine_bridge_ok = False
             self.is_cloud_mode = True
+            self.last_connect_error = "Wine MT5 bridge offline (:18815)"
             return False
 
-        if not health.get("connected"):
-            login = int(self.creds.get("login", 0)) if str(self.creds.get("login", "")).isdigit() else 57452535486
-            password = str(self.creds.get("password", "")).strip()
-            server = str(self.creds.get("server", "GTCGlobalTrade-Demo")).strip()
-            health = wine_bridge_post("/initialize", {"login": login, "password": password, "server": server}, timeout=5.0) or health
+        want_login = int(self.creds.get("login", 0)) if str(self.creds.get("login", "")).isdigit() else 0
+        password = str(self.creds.get("password", "")).strip()
+        server = str(self.creds.get("server", "GTCGlobalTrade-Demo")).strip()
+        cur_acc = health.get("account_info") or {}
+        cur_login = int(cur_acc.get("login") or 0) if str(cur_acc.get("login", "")).isdigit() else 0
+        cur_server = str(cur_acc.get("server") or "").strip()
+
+        need_switch = target_switch or (not health.get("connected")) or (
+            want_login > 0 and (cur_login != want_login or (server and cur_server and cur_server.lower() != server.lower()))
+        )
+
+        if need_switch:
+            init_resp = wine_bridge_post(
+                "/initialize",
+                {"login": want_login, "password": password, "server": server, "force_switch": True},
+                timeout=22.0,
+            )
+            if init_resp is not None:
+                health = init_resp
 
         if health and health.get("connected"):
             acc = health.get("account_info") or {}
             ti = health.get("terminal_info") or {}
-            was_offline = (not self.wine_bridge_ok) or self.is_cloud_mode
+            actual_login = int(acc.get("login") or 0) if str(acc.get("login", "")).isdigit() else 0
+            if target_switch and want_login > 0 and actual_login != want_login:
+                self.last_connect_error = f"تغییر حساب به #{want_login} روی سرور {server} توسط بروکر تایید نشد (err={health.get('last_error')})"
+                return False
+            was_offline = (not self.wine_bridge_ok) or self.is_cloud_mode or (cur_login != actual_login)
             self.wine_bridge_ok = True
             self.is_connected = True
             self.is_cloud_mode = False
@@ -685,7 +727,7 @@ class MT5CockpitEngine:
             self.last_terminal_info = ti
             if was_offline:
                 self.log_event(
-                    f"🚀 [Wine MT5 Live] Connected to GTC Broker: #{acc.get('login')} ({acc.get('company', 'GTC')}) | "
+                    f"🚀 [Wine MT5 Live] Connected to Broker: #{acc.get('login')} ({acc.get('company', 'MT5')}) | "
                     f"Server: {acc.get('server')} | Balance: ${float(acc.get('balance', 0.0)):.2f} | "
                     f"trade_allowed={ti.get('trade_allowed')} tradeapi_disabled={ti.get('tradeapi_disabled')}"
                 )
@@ -699,6 +741,9 @@ class MT5CockpitEngine:
 
     def update_credentials(self, new_config: dict) -> dict:
         with self.lock:
+            prev_login = str(self.creds.get("login", "")).strip()
+            saved_list = list(self.creds.get("saved_accounts") or [])
+
             if "login" in new_config and str(new_config["login"]).strip():
                 self.creds["login"] = str(new_config["login"]).strip()
             if "password" in new_config and str(new_config["password"]).strip():
@@ -717,22 +762,64 @@ class MT5CockpitEngine:
             if "auto_connect" in new_config:
                 self.creds["auto_connect"] = bool(new_config["auto_connect"])
 
+            # Save password per saved profile (masked when returned in get_sanitized_config)
+            cur_l = str(self.creds.get("login", "")).strip()
+            cur_s = str(self.creds.get("server", "")).strip()
+            cur_p = str(self.creds.get("password", "")).strip()
+            if new_config.get("use_saved_profile") and not new_config.get("password"):
+                for item in saved_list:
+                    if str(item.get("login", "")).strip() == cur_l and str(item.get("server", "")).strip() == cur_s and item.get("password"):
+                        self.creds["password"] = item["password"]
+                        cur_p = item["password"]
+                        break
+
+            if cur_l:
+                found = False
+                for item in saved_list:
+                    if str(item.get("login", "")).strip() == cur_l and str(item.get("server", "")).strip() == cur_s:
+                        if cur_p:
+                            item["password"] = cur_p
+                        if new_config.get("label"):
+                            item["label"] = str(new_config["label"]).strip()
+                        found = True
+                        break
+                if not found:
+                    saved_list.insert(0, {
+                        "login": cur_l,
+                        "server": cur_s,
+                        "password": cur_p,
+                        "label": str(new_config.get("label") or f"#{cur_l} ({cur_s})"),
+                    })
+            self.creds["saved_accounts"] = saved_list[:10]
             self.creds["updated_at"] = datetime.datetime.now().isoformat()
             save_stored_credentials(self.creds)
 
-            self.log_event(f"⚙️ MT5 Credentials updated for Account #{self.creds.get('login')} on server '{self.creds.get('server')}'. Reconnecting...")
-            ok = self.connect()
-            summary = self.get_account_summary() if ok else None
+            self.log_event(f"⚙️ Switching MT5 Account to #{cur_l} on server '{cur_s}'...")
+        # Run live connect outside lock (connect acquires lock safely)
+        ok = self.connect(target_switch=True)
+        if ok and cur_l != prev_login:
+            self.tracked_positions = {}
+            self.save_tracked_positions()
+        summary = self.get_account_summary() if ok else None
 
-            return {
-                "success": ok,
-                "connected": ok,
-                "error": self.last_connect_error,
-                "account": summary,
-                "config": self.get_sanitized_config()
-            }
+        return {
+            "success": ok,
+            "connected": ok,
+            "error": self.last_connect_error,
+            "account": summary,
+            "config": self.get_sanitized_config()
+        }
 
     def get_sanitized_config(self) -> dict:
+        profiles = [
+            {
+                "login": str(a.get("login", "")),
+                "server": str(a.get("server", "")),
+                "label": str(a.get("label") or f"#{a.get('login', '')}"),
+                "has_password": bool(a.get("password")),
+            }
+            for a in (self.creds.get("saved_accounts") or [])
+        ]
         return {
             "login": str(self.creds.get("login", "")),
             "server": str(self.creds.get("server", "")),
@@ -740,8 +827,9 @@ class MT5CockpitEngine:
             "has_password": bool(self.creds.get("password")),
             "auto_connect": bool(self.creds.get("auto_connect", True)),
             "magic_number": self.magic_number,
-            "is_connected": self.is_connected,
-            "last_error": self.last_connect_error
+            "is_connected": self.is_connected and not getattr(self, "is_cloud_mode", False),
+            "last_error": self.last_connect_error,
+            "saved_accounts": profiles,
         }
 
     def is_bridge_online(self) -> bool:
@@ -2003,6 +2091,250 @@ class MT5CockpitEngine:
         threading.Thread(target=lambda: dispatch_telegram_alert(be_msg, reply_markup=TELEGRAM_DRAWER_KEYBOARD), daemon=True).start()
         return {"success": True, "message": "Profit secured & Breakeven set"}
 
+    def _modify_position_sltp(self, ticket: int, symbol: str, sl: float, tp: float) -> bool:
+        try:
+            if self.use_wine_bridge and self.wine_bridge_ok:
+                r = wine_bridge_post("/modify_sltp", {"ticket": int(ticket), "symbol": str(symbol), "sl": float(sl), "tp": float(tp)}, timeout=10.0)
+                return bool(r and r.get("success"))
+            if not getattr(self, "is_cloud_mode", False) and HAS_MT5_LIB and mt5 is not None:
+                res = self._mt5_order_send({
+                    "action": int(mt5.TRADE_ACTION_SLTP),
+                    "position": int(ticket),
+                    "symbol": str(symbol),
+                    "sl": float(sl),
+                    "tp": float(tp),
+                })
+                return res is not None and int(getattr(res, "retcode", 0)) in (10009, 10008)
+        except Exception:
+            pass
+        return False
+
+    def _manage_open_position_risk(self, ticket: int, p_data: dict):
+        """
+        Adaptive Strategy-Aware MAE/MFE Risk & Trailing Engine:
+        - Locks Breakeven at +0.80R / +0.95R (+0.12R / +0.15R profit buffer)
+        - Progressively trails SL behind price once +1.15R / +1.35R MFE reached
+        - Respects PURE_FIXED strategies so mean-reversion winners aren't choked early
+        """
+        meta = self.autonomous_trader.state.get("position_meta", {}).get(str(ticket))
+        sym = str(p_data.get("symbol", "")).upper()
+        is_buy = str(p_data.get("type", "BUY")).upper() in ("BUY", "0", "LONG")
+        digits = 3 if "JPY" in sym else 5
+        pip_unit = 0.01 if "JPY" in sym else 0.0001
+        open_px = float(p_data.get("open_price") or p_data.get("price_open") or 0.0)
+        cur_px = float(p_data.get("current_price") or p_data.get("price_current") or open_px)
+        cur_sl = float(p_data.get("sl") or 0.0)
+        cur_tp = float(p_data.get("tp") or 0.0)
+        if open_px <= 0:
+            return
+
+        sl_pips = float((meta or {}).get("sl_pips") or 0.0)
+        if sl_pips <= 0 and cur_sl > 0:
+            sl_pips = abs(open_px - cur_sl) / pip_unit
+        if sl_pips <= 0:
+            sl_pips = 35.0
+        sl_dist = sl_pips * pip_unit
+
+        pips = float(p_data.get("pips_profit", 0.0))
+        cur_r = pips / max(sl_pips, 12.0)
+
+        st = self.managed_positions_state.setdefault(ticket, {"be_set": False, "tp1_banked": False, "mfe_r": 0.0, "mae_r": 0.0, "last_trail_sl": cur_sl})
+        st["mfe_r"] = max(float(st.get("mfe_r", 0.0)), cur_r)
+        st["mae_r"] = min(float(st.get("mae_r", 0.0)), cur_r)
+
+        if meta:
+            meta["mfe_r"] = round(st["mfe_r"], 3)
+            meta["mae_r"] = round(st["mae_r"], 3)
+            if cur_sl > 0 and not meta.get("sl_price"):
+                meta["sl_price"] = round(cur_sl, digits)
+            if cur_tp > 0 and not meta.get("tp_price"):
+                meta["tp_price"] = round(cur_tp, digits)
+
+        be_r = float((meta or {}).get("be_r", 0.95))
+        be_lock_r = float((meta or {}).get("be_lock_r", 0.15))
+        trail_r = float((meta or {}).get("trail_r", 1.35))
+        trail_dist_r = float((meta or {}).get("trail_dist_r", 0.45))
+
+        if be_r >= 50.0:
+            return  # PURE_FIXED strategy exits cleanly at TP/SL/MaxHold
+
+        desired_sl = None
+        stage_tag = None
+        if st["mfe_r"] >= trail_r and cur_r >= (be_lock_r + 0.15):
+            trail_offset_r = max(be_lock_r, st["mfe_r"] - trail_dist_r)
+            cand_sl = round(open_px + (trail_offset_r * sl_dist if is_buy else -trail_offset_r * sl_dist), digits)
+            step_min = 2.5 * pip_unit
+            if is_buy and (cur_sl <= 0 or cand_sl >= cur_sl + step_min) and cand_sl < cur_px - 3 * pip_unit:
+                desired_sl = cand_sl; stage_tag = f"TRAIL +{trail_offset_r:.2f}R"
+            elif (not is_buy) and (cur_sl <= 0 or cand_sl <= cur_sl - step_min) and cand_sl > cur_px + 3 * pip_unit:
+                desired_sl = cand_sl; stage_tag = f"TRAIL +{trail_offset_r:.2f}R"
+        elif st["mfe_r"] >= be_r and not st.get("be_set"):
+            cand_sl = round(open_px + (be_lock_r * sl_dist if is_buy else -be_lock_r * sl_dist), digits)
+            if is_buy and (cur_sl <= 0 or cand_sl > cur_sl) and cand_sl < cur_px - 2 * pip_unit:
+                desired_sl = cand_sl; stage_tag = f"BE_LOCK +{be_lock_r:.2f}R"
+            elif (not is_buy) and (cur_sl <= 0 or cand_sl < cur_sl) and cand_sl > cur_px + 2 * pip_unit:
+                desired_sl = cand_sl; stage_tag = f"BE_LOCK +{be_lock_r:.2f}R"
+
+        if desired_sl is not None:
+            if self._modify_position_sltp(ticket, sym, desired_sl, cur_tp):
+                was_be = st.get("be_set", False)
+                st["be_set"] = True
+                st["last_trail_sl"] = desired_sl
+                if meta:
+                    meta["be_locked"] = True
+                    self.autonomous_trader._save_state()
+                self.log_event(f"🛡️ Adaptive {stage_tag} on #{ticket} ({sym}): SL moved {cur_sl} -> {desired_sl} (MFE={st['mfe_r']:+.2f}R)")
+                if not was_be:
+                    msg = (
+                        f"🛡️ <b>[مدیریت هوشمند ریسک — قفل سود {stage_tag}]</b>\n"
+                        f"📈 <b>نماد:</b> <code>{sym}</code> (#{ticket})\n"
+                        f"🎯 <b>بیشترین رشد (MFE):</b> <code>+{st['mfe_r']:.2f}R</code>\n"
+                        f"🔒 <b>حد ضرر جدید:</b> <code>{desired_sl}</code> (ریسک معامله صفر شد)"
+                    )
+                    threading.Thread(target=lambda: dispatch_telegram_alert(msg, reply_markup=TELEGRAM_DRAWER_KEYBOARD), daemon=True).start()
+
+    def build_closed_journal_records(self, days: int = 90) -> list:
+        """Reconstructs paired closed MT5 positions with accurate R-multiples, pips, and metadata."""
+        deals = []
+        if self.use_wine_bridge and self.wine_bridge_ok:
+            resp = wine_bridge_get("/history_deals", {"days": int(days)}, timeout=6.0)
+            if resp and resp.get("connected"):
+                deals = resp.get("deals") or []
+        elif not getattr(self, "is_cloud_mode", False) and HAS_MT5_LIB and mt5 is not None:
+            try:
+                now = datetime.datetime.now()
+                raw = mt5.history_deals_get(now - datetime.timedelta(days=int(days)), now + datetime.timedelta(days=1))
+                deals = [d._asdict() for d in (raw or ())]
+            except Exception:
+                deals = []
+
+        if not deals:
+            return []
+
+        login_tag = str(self.creds.get("login") or "MT5")
+        pos_meta = self.autonomous_trader.state.get("position_meta", {}) if hasattr(self, "autonomous_trader") else {}
+        groups = {}
+        for d in deals:
+            sym = str(d.get("symbol") or "").upper()
+            pid = int(d.get("position_id") or 0)
+            if not sym or pid <= 0:
+                continue
+            g = groups.setdefault(pid, {"sym": sym, "in": [], "out": [], "net": 0.0, "comm": 0.0, "swap": 0.0})
+            entry_flag = int(d.get("entry") or 0)
+            if entry_flag == 0:
+                g["in"].append(d)
+            elif entry_flag in (1, 2, 3):
+                g["out"].append(d)
+                g["net"] += float(d.get("profit", 0.0)) + float(d.get("commission", 0.0)) + float(d.get("swap", 0.0))
+                g["comm"] += float(d.get("commission", 0.0))
+                g["swap"] += float(d.get("swap", 0.0))
+
+        records = []
+        for pid, g in groups.items():
+            if not g["out"]:
+                continue
+            sym = g["sym"]
+            is_jpy = "JPY" in sym
+            digits = 3 if is_jpy else 5
+            pip_unit = 0.01 if is_jpy else 0.0001
+            in_deals = g["in"]
+            out_deals = g["out"]
+            total_vol = sum(float(d.get("volume") or 0.0) for d in out_deals) or 0.01
+            if in_deals:
+                in_vol = sum(float(d.get("volume") or 0.0) for d in in_deals) or 1.0
+                entry_px = sum(float(d.get("price") or 0.0) * float(d.get("volume") or 0.0) for d in in_deals) / in_vol
+                open_ts = min(int(d.get("time") or 0) for d in in_deals)
+                is_long = int(in_deals[0].get("type") or 0) == 0
+            else:
+                entry_px = float(out_deals[0].get("price") or 0.0)
+                open_ts = int(out_deals[0].get("time") or 0)
+                is_long = int(out_deals[0].get("type") or 0) == 1
+
+            out_vol = sum(float(d.get("volume") or 0.0) for d in out_deals) or 1.0
+            exit_px = sum(float(d.get("price") or 0.0) * float(d.get("volume") or 0.0) for d in out_deals) / out_vol
+            close_ts = max(int(d.get("time") or 0) for d in out_deals)
+
+            pnl_pips = ((exit_px - entry_px) if is_long else (entry_px - exit_px)) / pip_unit if (entry_px > 0 and exit_px > 0) else 0.0
+            net_usd = round(g["net"], 2)
+            meta = pos_meta.get(str(pid)) or {}
+            sl_pips = float(meta.get("sl_pips") or 0.0)
+            if sl_pips <= 0:
+                # Fallback calibrated risk unit (min ~25 pips @ $10/lot = $2.50 per 0.01L)
+                sl_pips = max(25.0, abs(pnl_pips) if net_usd < 0 else 28.0)
+            pip_val_est = (abs(net_usd) / max(abs(pnl_pips) * total_vol, 1e-6)) if abs(pnl_pips) >= 1.5 and abs(net_usd) > 0 else (7.5 if is_jpy else 10.0)
+            pip_val_est = min(20.0, max(3.5, pip_val_est))
+            risk_usd = max(1.0, sl_pips * pip_val_est * total_vol)
+            pnl_r = round(net_usd / risk_usd, 2)
+            if net_usd < 0 and pnl_r > 0:
+                pnl_r = -abs(pnl_r)
+            elif net_usd > 0 and pnl_r < 0:
+                pnl_r = abs(pnl_r)
+
+            setup = str(meta.get("setup") or out_deals[-1].get("comment") or (in_deals[0].get("comment") if in_deals else "") or "MT5 Execution")[:64]
+            sl_px = meta.get("sl_price")
+            tp_px = meta.get("tp_price")
+            mae_r = meta.get("mae_r")
+            mfe_r = meta.get("mfe_r")
+            rvol_tag = meta.get("rvol")
+            notes_parts = [f"MT5 #{pid}", f"Acct=#{login_tag}"]
+            if sl_px: notes_parts.append(f"SL={sl_px}")
+            if tp_px: notes_parts.append(f"TP={tp_px}")
+            if mae_r is not None: notes_parts.append(f"MAE={mae_r}R")
+            if mfe_r is not None: notes_parts.append(f"MFE={mfe_r}R")
+            if rvol_tag is not None: notes_parts.append(f"RVOL={rvol_tag}x")
+            if meta.get("be_locked"): notes_parts.append("BE_LOCKED")
+
+            open_iso = datetime.datetime.fromtimestamp(open_ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") if open_ts > 0 else None
+            close_iso = datetime.datetime.fromtimestamp(close_ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") if close_ts > 0 else None
+            records.append({
+                "journalId": f"MT5-{login_tag}-{pid}",
+                "pair": sym,
+                "direction": "LONG" if is_long else "SHORT",
+                "entryPrice": round(entry_px, digits),
+                "exitPrice": round(exit_px, digits),
+                "lotSize": round(total_vol, 2),
+                "pnlUsd": net_usd,
+                "pnlR": pnl_r,
+                "pnlPips": round(pnl_pips, 1),
+                "setupType": setup,
+                "entryDateUtc": open_iso,
+                "exitDateUtc": close_iso,
+                "executionRating": 5 if net_usd >= 0 else 3,
+                "mistakeTags": "NONE" if net_usd >= 0 else ("STOP_HIT" if pnl_r <= -0.85 else "EARLY_EXIT"),
+                "notes": " | ".join(notes_parts),
+                "accountLogin": login_tag,
+                "slPrice": sl_px,
+                "tpPrice": tp_px,
+                "maeR": mae_r,
+                "mfeR": mfe_r,
+                "rvol": rvol_tag,
+            })
+
+        records.sort(key=lambda r: r.get("exitDateUtc") or "", reverse=True)
+        return records
+
+    def sync_mt5_deals_to_java(self, days: int = 90) -> dict:
+        try:
+            records = self.build_closed_journal_records(days=days)
+            if not records:
+                return {"success": True, "synced": 0, "message": "No closed MT5 deals yet"}
+            java_payload = [
+                {k: v for k, v in r.items() if k in (
+                    "journalId", "pair", "direction", "entryPrice", "exitPrice", "lotSize",
+                    "pnlUsd", "pnlR", "pnlPips", "setupType", "entryDateUtc", "exitDateUtc",
+                    "executionRating", "mistakeTags", "notes"
+                )}
+                for r in records
+            ]
+            r = requests.post("http://127.0.0.1:8080/api/v1/journal/sync-batch", json=java_payload, timeout=8.0)
+            if r.status_code == 200:
+                res = r.json()
+                self._journal_last_sync_ts = time.time()
+                return res
+            return {"success": False, "error": f"HTTP {r.status_code}"}
+        except Exception as ex:
+            return {"success": False, "error": str(ex)}
+
     def position_management_loop(self):
         while True:
             try:
@@ -2076,23 +2408,25 @@ class MT5CockpitEngine:
                                     self._mt5_order_send(sl_req)
                                     self.log_event(f"🛡️ Auto-applied Dynamic Anti-Hunt SL for #{t} ({p_data['symbol']}): SL={anti['sl']}, TP={anti['tp1']}")
 
-                # 2. Detect Closed Positions
+                # 2. Detect Closed Positions & Sync Real History to Java Journal DB
                 tracked_keys = list(self.tracked_positions.keys())
+                closed_any = False
                 for t in tracked_keys:
                     if t not in current_tickets:
                         old_pos = self.tracked_positions.pop(t, None)
+                        self.managed_positions_state.pop(t, None)
                         if old_pos:
+                            closed_any = True
                             self.handle_closed_trade_alert(t, old_pos, old_pos.get("current_price", 0.0), "پایان معامله در بازار (TP/SL/Manual)")
+                if closed_any or (time.time() - getattr(self, "_journal_last_sync_ts", 0.0)) > 180.0:
+                    threading.Thread(target=self.sync_mt5_deals_to_java, args=(90,), daemon=True).start()
+                    self._journal_last_sync_ts = time.time()
 
-                # 3. Dynamic R-Multiple Breakeven (+1.4R) & Strategy Max-Hold Timeout
+                # 3. Strategy-Aware Adaptive BE, Trailing SL & Strategy Max-Hold Timeout
                 now_ep = int(time.time())
                 for t, p_data in current_tickets.items():
-                    pips = float(p_data.get("pips_profit", 0.0))
-                    state = self.managed_positions_state.get(t, {'be_set': False, 'tp1_banked': False})
+                    self._manage_open_position_risk(t, p_data)
                     meta = self.autonomous_trader.state.get("position_meta", {}).get(str(t))
-                    be_threshold = max(25.0, float(meta.get("sl_pips", 60.0)) * 1.4) if meta else 75.0
-                    if pips >= be_threshold and not state.get('be_set'):
-                        self.save_profit_and_breakeven(t)
                     if meta and meta.get("opened_epoch") and meta.get("max_hold_minutes"):
                         held_min = (now_ep - int(meta["opened_epoch"])) / 60.0
                         if held_min >= float(meta["max_hold_minutes"]):
@@ -2129,8 +2463,8 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
             msg = (
                 f"💼 <b>[استعلام زنده بالانس و وضعیت حساب MT5]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
-                f"🏦 <b>بروکر:</b> <code>GTC Global Trade Capital</code>\n"
-                f"🎫 <b>شماره لاگین:</b> <code>#{acc.get('login', '57452535486')}</code>\n"
+                f"🏦 <b>بروکر:</b> <code>{acc.get('company', 'MetaTrader 5')}</code>\n"
+                f"🎫 <b>شماره لاگین:</b> <code>#{acc.get('login', '-')}</code> ({acc.get('server', 'MT5')})\n"
                 f"💰 <b>موجودی (Balance):</b> <b>${bal:.2f} USD</b>\n"
                 f"⚖️ <b>اکوئیتی (Equity):</b> <b>${eq:.2f} USD</b>\n"
                 f"📊 <b>سود/زیان شناور:</b> <b>{sign}${abs(fl_pnl):.2f} USD</b>\n"
@@ -2181,6 +2515,7 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
 
             chart_file = os.path.join(LOGS_DIR, f"chart_snapshot_bot_{sym}.png")
             render_chart_snapshot(symbol=sym, action=act_dir, entry=ent, sl=sl_p, tp1=tp_p, out_path=chart_file)
+            acc_tag = engine._active_account_tag()
             cap = (
                 f"📸 <b>[چارت تحلیلی زنده نهادی TradingView — {sym}]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
@@ -2190,7 +2525,7 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
                 f"🎯 <b>خطوط سبز:</b> اهداف سود TP1 و TP2\n"
                 f"🌊 <b>منطقه قرمز شفاف:</b> بافر نقدینگی استاپ هانتینگ بروکرها\n"
                 f"📊 <b>اندیکاتورها:</b> EMA 20 (فیروزه‌ای) و EMA 50 (ارغوانی)\n"
-                f"💼 <b>حساب:</b> #57452535486 (GTC-Demo $100)"
+                f"💼 <b>حساب:</b> <code>{acc_tag}</code>"
             )
             dispatch_telegram_photo(chart_file, cap, reply_markup=TELEGRAM_DRAWER_KEYBOARD, target_chat_id=sender_chat)
 
@@ -2251,7 +2586,7 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
                 f"✅ <b>سپر ۶ (Fractional Kelly Sizing):</b> فعال — حجم معاملات دقیقاً ۰.۰۱ لات برای بالانس ۱۰۰ دلار\n"
                 f"✅ <b>سپر ۷ (Auto-Breakeven & Trailing):</b> فعال — قفل سود و انتقال SL به Entry+2p در سود ۲۵ پیپ\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
-                f"💼 <b>حساب متصل:</b> <code>#57452535486</code> روی سرور دمو بروکر GTC Global Trade\n"
+                f"💼 <b>حساب متصل:</b> <code>{engine._active_account_tag()}</code>\n"
                 f"💎 <i>امنیت سرمایه شما در بالاترین اولویت الگوریتم قرار دارد.</i>"
             )
             dispatch_telegram_alert(risk_msg, reply_markup=TELEGRAM_DRAWER_KEYBOARD, target_chat_id=sender_chat)
@@ -2270,7 +2605,7 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
                     pass
             def _r(p): return live_rates.get(p, "-")
             rates_msg = (
-                f"⚡ <b>[نرخ زنده لحظه‌ای بروکر GTC MT5]</b>\n"
+                f"⚡ <b>[نرخ زنده لحظه‌ای بروکر MT5]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
                 f"💶 <b>EURUSD:</b> <code>{_r('EURUSD')}</code>\n"
                 f"💷 <b>GBPUSD:</b> <code>{_r('GBPUSD')}</code>\n"
@@ -2280,7 +2615,7 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
                 f"🇳🇿 <b>NZDUSD:</b> <code>{_r('NZDUSD')}</code>\n"
                 f"🇨🇭 <b>USDCHF:</b> <code>{_r('USDCHF')}</code>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
-                f"⏱️ <i>منبع: سرور لایو متاتریدر ۵ بروکر GTC (#57452535486)</i>\n"
+                f"⏱️ <i>منبع: سرور لایو متاتریدر ۵ ({engine._active_account_tag()})</i>\n"
                 f"📡 <i>آخرین سنک: {updated_at}</i>"
             )
             dispatch_telegram_alert(rates_msg, reply_markup=TELEGRAM_DRAWER_KEYBOARD, target_chat_id=sender_chat)
@@ -2292,7 +2627,7 @@ def telegram_bot_listener(engine: MT5CockpitEngine):
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
                 f"من ربات دستیار متاتریدر ۵ شما هستم. تمامی معاملات، سود و زیان‌های دلاری، "
                 f"حد ضررهای ضد هانت و عکس‌های چارت زنده به‌صورت آنی به این چت مخابره می‌شود.\n\n"
-                f"💼 <b>حساب متصل:</b> <code>#57452535486</code> (GTC-Demo $100)\n"
+                f"💼 <b>حساب متصل:</b> <code>{engine._active_account_tag()}</code>\n"
                 f"🤖 <b>موتور تصمیم‌گیر:</b> Gemini Decision 1 + Quant Multi-Key\n\n"
                 f"📱 <b>دستورات در دسترس از طریق دکمه Menu یا علامت /:</b>\n"
                 f"• <code>/balance</code> — استعلام موجودی و اکوئیتی\n"
@@ -2548,6 +2883,12 @@ class MT5CockpitRequestHandler(BaseHTTPRequestHandler):
             self._set_cors_headers()
             self.wfile.write(json.dumps(self.engine.get_sanitized_config()).encode("utf-8"))
 
+        elif path == "/api/mt5/deals":
+            days = int(query.get("days", [90])[0]) if "days" in query else 90
+            recs = self.engine.build_closed_journal_records(days=days)
+            self._set_cors_headers()
+            self.wfile.write(json.dumps({"success": True, "deals": recs}).encode("utf-8"))
+
         elif path == "/api/mt5/order":
             sym = str(query.get("symbol", ["EURUSD"])[0]).upper()
             act = str(query.get("action", ["BUY"])[0]).upper()
@@ -2600,7 +2941,7 @@ class MT5CockpitRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(res).encode("utf-8"))
 
         elif path == "/api/mt5/connect":
-            ok = self.engine.connect()
+            ok = self.engine.connect(target_switch=True)
             summary = self.engine.get_account_summary() if ok else None
             self._set_cors_headers()
             self.wfile.write(json.dumps({
@@ -2662,13 +3003,14 @@ class MT5CockpitRequestHandler(BaseHTTPRequestHandler):
             act = params.get("action", "BUY")
             chart_file = os.path.join(LOGS_DIR, f"dashboard_chart_{sym}.png")
             render_chart_snapshot(symbol=sym, action=act, out_path=chart_file)
+            acc_tag = self.engine._active_account_tag()
             cap = (
                 f"📸 <b>[عکس چارت ارسالی از داشبورد وب — {sym}]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
                 f"📈 <b>جهت:</b> <b>{act}</b> | <b>تایم‌فریم:</b> H4 Candlesticks\n"
                 f"🛡️ <b>خط قرمز خط‌چین:</b> حد ضرر داینامیک ضد هانت (Anti-Hunt SL)\n"
                 f"🎯 <b>خطوط سبز خط‌چین:</b> تارگت‌های سود TP1 و TP2\n"
-                f"💼 حساب: #57452535486 (GTC-Demo $100.00)"
+                f"💼 حساب: <code>{acc_tag}</code>"
             )
             ok = dispatch_telegram_photo(chart_file, cap, reply_markup=TELEGRAM_INLINE_KEYBOARD)
             self._set_cors_headers()
@@ -2683,8 +3025,8 @@ class MT5CockpitRequestHandler(BaseHTTPRequestHandler):
             msg = (
                 f"💼 <b>[استعلام دستی بالانس و حساب از داشبورد]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━\n"
-                f"🏦 <b>بروکر:</b> <code>GTC Global Trade Capital</code>\n"
-                f"🎫 <b>شماره لاگین:</b> <code>#{acc.get('login', '57452535486')}</code>\n"
+                f"🏦 <b>بروکر:</b> <code>{acc.get('company', 'MetaTrader 5')}</code>\n"
+                f"🎫 <b>شماره لاگین:</b> <code>#{acc.get('login', '-')}</code> ({acc.get('server', 'MT5')})\n"
                 f"💰 <b>موجودی (Balance):</b> <b>${bal:.2f} USD</b>\n"
                 f"⚖️ <b>اکوئیتی (Equity):</b> <b>${eq:.2f} USD</b>\n"
                 f"📊 <b>سود/زیان شناور:</b> <b>{sign}${abs(fl_pnl):.2f} USD</b>\n"
@@ -2729,7 +3071,13 @@ class MT5CockpitRequestHandler(BaseHTTPRequestHandler):
             self._set_cors_headers()
             self.wfile.write(json.dumps({"autopilot_enabled": self.engine.autopilot_enabled}).encode("utf-8"))
 
-        elif path == "/api/mt5/autopilot/scan":
+        elif path == "/api/mt5/journal/sync":
+            days = int(params.get("days", 90))
+            res = self.engine.sync_mt5_deals_to_java(days=days)
+            self._set_cors_headers()
+            self.wfile.write(json.dumps(res).encode("utf-8"))
+
+        elif path == "/api/mt5/autopilot/toggle":
             try:
                 st = self.engine.autonomous_trader.evaluate_and_trade_once(force=True)
                 self._set_cors_headers()
@@ -2828,7 +3176,7 @@ def run_server():
     print("=" * 84, flush=True)
     print(" [FOREX INTELLIGENCE — MT5 LIVE COCKPIT DAEMON ONLINE]", flush=True)
     print(f" HTTP Micro-API:     http://127.0.0.1:{HTTP_PORT}", flush=True)
-    print(f" Account Bridge:     GTC Global Trade Capital MT5 (#57452535486)", flush=True)
+    print(f" Account Bridge:     MetaTrader 5 Live ({engine._active_account_tag()})", flush=True)
     print(f" Anti-Hunt Engine:   Dynamic ATR Buffer & Breakeven Protection Active", flush=True)
     print(f" Interactive Bot:    Telegram Poller Active with Drawer Menu", flush=True)
     print("=" * 84, flush=True)

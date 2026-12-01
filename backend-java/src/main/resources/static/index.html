@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forex Intelligence Suite — Institutional Quant Command Center v7.0 (Aladdin / Bloomberg Edition)</title>
-    <link rel="stylesheet" href="css/app-layout.css">
-    <link rel="stylesheet" href="css/dashboard.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Forex Intelligence Suite — Institutional Quant Command Center v7.3</title>
+    <link rel="stylesheet" href="css/app-layout.css?v=7.3.0">
+    <link rel="stylesheet" href="css/dashboard.css?v=7.3.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -14,6 +14,7 @@
 <body class="notranslate" translate="no">
 
     <div class="desktop-app-shell">
+        <div id="mobileSidebarBackdrop" class="mobile-sidebar-backdrop"></div>
 
         <!-- 1. LEFT VERTICAL SIDEBAR NAVIGATION (268px) -->
         <aside id="appSidebar" class="app-sidebar">
@@ -126,6 +127,7 @@
 
             <header class="app-top-header">
                 <div class="header-left-meta">
+                    <button id="btnMobileMenu" class="btn-mobile-menu" type="button" aria-label="Open Navigation">☰</button>
                     <div class="view-breadcrumb">
                         <span id="activeViewIcon" class="view-breadcrumb-icon font-mono">01</span>
                         <span id="activeViewTitle">Executive Command Overview (336-Series &amp; Backtest)</span>
@@ -136,9 +138,9 @@
                             <span id="liveSyncDot" class="sync-dot"></span>
                             <span id="liveSyncPillText">336 SERIES UP TO DATE</span>
                         </div>
-                        <div id="mt5HeaderPill" class="live-sync-status-pill font-mono" style="cursor: pointer; background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.35); color: #34d399;" onclick="AppRouter.navigateTo('page-telegram-cockpit')" title="MT5 Status: Connected">
+                        <div id="mt5HeaderPill" class="live-sync-status-pill font-mono" style="cursor: pointer; background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.35); color: #34d399;" onclick="AppRouter.navigateTo('page-portfolio')" title="MT5 Status & Multi-Account Manager">
                             <span class="sync-dot" style="background: #10b981; box-shadow: 0 0 8px #10b981;"></span>
-                            <span>MT5: #57452535486 (ONLINE)</span>
+                            <span>MT5: CONNECTING...</span>
                         </div>
                         <span id="liveSyncElapsedCounter" class="last-synced-counter">Last Synced: Just now</span>
                     </div>
@@ -166,15 +168,12 @@
 
             <!-- LIVE BLOOMBERG / ALADDIN INSTITUTIONAL TICKER RIBBON -->
             <div id="institutionalTickerBar" class="inst-ticker-ribbon">
-                <div class="ticker-tag">ALADDIN v7 LIVE</div>
+                <div class="ticker-tag">QUANT v7.3 VOLUME</div>
                 <div id="instTickerTrack" class="ticker-track font-mono">
-                    <span><strong>USD</strong> +3.21 (HAWKISH EXPANSION)</span>
-                    <span><strong>AUD</strong> +3.55 (RBA 4.85%)</span>
-                    <span><strong>EURUSD</strong> 1.1243 (SELL Δ-4.88 · OTE 1.1279)</span>
-                    <span><strong>USDCAD</strong> 1.3955 (BUY Δ+4.17 · BE+2p LOCKED)</span>
-                    <span><strong>USDJPY</strong> 158.17 (BUY Δ+3.85 · H1 TRAIL ACTIVE)</span>
-                    <span><strong>2020–2026 BACKTEST</strong> 4,604 Trades · 81.36% WR · AI Hybrid PF 4.42 · Sharpe 2.14 · Sortino 4.47 · MDD 2.61%</span>
-                    <span><strong>MT5 BRIDGE (8085)</strong> HEADLESS CLOUD FEED ARMED · REALIZED PnL: +$10,530.00 USD</span>
+                    <span><strong>VOLUME TRADING</strong> CME Futures RVOL + Session VWAP + VSA Absorption</span>
+                    <span><strong>2.8Y BACKTEST</strong> 1,325 Trades · WR 56.23% · PF 1.84 · OOS PF 1.88 · MaxDD 11.45%</span>
+                    <span><strong>$100 MICRO ENGINE</strong> +805.37% (2.8Y) · 40d OOS +79.18% (WR 65.5%) · Cap &le;$6.50</span>
+                    <span><strong>RISK ENGINE</strong> Adaptive BE +0.80R/+0.95R &amp; Trail · Auto-Synced Journal</span>
                 </div>
             </div>
 
@@ -482,6 +481,25 @@
                 </section>
 
             </main>
+
+            <!-- MOBILE BOTTOM QUICK NAVIGATION BAR -->
+            <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobile Navigation">
+                <button type="button" class="mobile-nav-btn active" data-target="page-overview">
+                    <span class="mnav-ico">📊</span><span>Overview</span>
+                </button>
+                <button type="button" class="mobile-nav-btn" data-target="page-pair-signals">
+                    <span class="mnav-ico">📡</span><span>Signals</span>
+                </button>
+                <button type="button" class="mobile-nav-btn" data-target="page-portfolio">
+                    <span class="mnav-ico">💼</span><span>MT5</span>
+                </button>
+                <button type="button" class="mobile-nav-btn" data-target="page-journal">
+                    <span class="mnav-ico">📜</span><span>Journal</span>
+                </button>
+                <button type="button" class="mobile-nav-btn" id="btnMobileNavMore">
+                    <span class="mnav-ico">☰</span><span>Menu</span>
+                </button>
+            </nav>
         </div>
     </div>
 
@@ -564,12 +582,12 @@
 
     <div id="toastContainer" class="toast-container"></div>
 
-    <script src="js/core/suiteEngine.js?v=7.2.0"></script>
-    <script src="js/core/appRouterAndSync.js?v=7.2.0"></script>
-    <script src="js/modules/macroAndSignalsPages.js?v=7.2.0"></script>
-    <script src="js/modules/institutionalSuitePages.js?v=7.2.0"></script>
-    <script src="js/modules/appAuthAndReports.js?v=7.2.0"></script>
-    <script src="js/modules/v7_institutionalCockpitPages.js?v=7.2.0"></script>
-    <script src="js/modules/serverTelemetry.js?v=7.2.0"></script>
+    <script src="js/core/suiteEngine.js?v=7.3.0"></script>
+    <script src="js/core/appRouterAndSync.js?v=7.3.0"></script>
+    <script src="js/modules/macroAndSignalsPages.js?v=7.3.0"></script>
+    <script src="js/modules/institutionalSuitePages.js?v=7.3.0"></script>
+    <script src="js/modules/appAuthAndReports.js?v=7.3.0"></script>
+    <script src="js/modules/v7_institutionalCockpitPages.js?v=7.3.0"></script>
+    <script src="js/modules/serverTelemetry.js?v=7.3.0"></script>
 </body>
 </html>

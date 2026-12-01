@@ -1357,3 +1357,258 @@ body {
     border-color: var(--neon-primary);
     transform: translateY(-1px);
 }
+
+/* ============================================================================
+ * v7.3 PRO MOBILE-FIRST RESPONSIVE UI/UX ARCHITECTURE
+ * ============================================================================ */
+.btn-mobile-menu {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #f8fafc;
+    font-size: 1.2rem;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.mobile-sidebar-backdrop {
+    display: none;
+}
+
+.mobile-bottom-nav {
+    display: none;
+}
+
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1024px) {
+    html, body {
+        width: 100%;
+        height: auto;
+        min-height: 100dvh;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    .desktop-app-shell {
+        width: 100%;
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+    }
+
+    .btn-mobile-menu {
+        display: inline-flex;
+    }
+
+    .app-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 276px !important;
+        max-width: 84vw;
+        height: 100dvh;
+        z-index: 1200;
+        transform: translateX(-105%);
+        transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: 12px 0 40px rgba(0, 0, 0, 0.75);
+    }
+
+    .app-sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    .mobile-sidebar-backdrop.active {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(2, 6, 15, 0.72);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        z-index: 1100;
+    }
+
+    .app-main-content {
+        width: 100%;
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+    }
+
+    .app-top-header {
+        position: sticky;
+        top: 0;
+        height: auto;
+        min-height: 54px;
+        padding: 0.5rem 0.75rem;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        z-index: 500;
+    }
+
+    .header-left-meta {
+        gap: 0.5rem;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .view-breadcrumb {
+        font-size: 0.8rem;
+        min-width: 0;
+    }
+
+    #activeViewTitle {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 44vw;
+    }
+
+    .telemetry-status-group {
+        gap: 0.4rem;
+        flex-wrap: wrap;
+    }
+
+    #liveSyncElapsedCounter,
+    .header-clock-badge {
+        display: none;
+    }
+
+    .header-right-controls {
+        gap: 0.45rem;
+        flex-wrap: wrap;
+    }
+
+    .main-workspace-viewport {
+        height: auto;
+        min-height: calc(100dvh - 110px);
+        overflow: visible;
+        padding: 0.85rem 0.75rem 5.4rem 0.75rem;
+    }
+
+    .mobile-bottom-nav {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 900;
+        background: rgba(8, 14, 28, 0.96);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid var(--border-accent);
+        padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px)) 0.25rem;
+        box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.55);
+    }
+
+    .mobile-nav-btn {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.14rem;
+        padding: 0.32rem 0.2rem;
+        border-radius: 8px;
+        font-size: 0.66rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .mobile-nav-btn .mnav-ico {
+        font-size: 1rem;
+        line-height: 1;
+    }
+
+    .mobile-nav-btn.active {
+        color: var(--neon-primary);
+        background: rgba(56, 189, 248, 0.12);
+    }
+
+    /* Responsive Collapse of Heavy Inline Desktop Grids on Tablets & Phones */
+    [style*="grid-template-columns: 1.55fr 1fr"],
+    [style*="grid-template-columns: 1.35fr 1fr"],
+    [style*="grid-template-columns: 1.15fr 1fr"],
+    [style*="grid-template-columns: 1.05fr 1fr 1.15fr"],
+    [style*="grid-template-columns: repeat(3, 1fr)"],
+    [style*="grid-template-columns: 1fr 1.6fr 140px auto"] {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    [style*="grid-template-columns: repeat(6, 1fr)"],
+    [style*="grid-template-columns: repeat(7, 1fr)"],
+    [style*="grid-template-columns: repeat(4, 1fr)"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .resp-grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .resp-grid-2 {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+@media (max-width: 600px) {
+    .app-top-header {
+        padding: 0.45rem 0.6rem;
+    }
+
+    #activeViewTitle,
+    #liveSyncPill,
+    #appThemeSelector {
+        display: none;
+    }
+
+    #btnForceLiveUpdate {
+        padding: 0.34rem 0.55rem;
+        font-size: 0.69rem;
+    }
+
+    #mt5HeaderPill {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.66rem;
+    }
+
+    .glass-panel {
+        padding: 0.85rem !important;
+        border-radius: 10px;
+    }
+
+    .kpi-big-value {
+        font-size: 1.18rem;
+    }
+
+    .institutional-table thead th,
+    .institutional-table tbody td {
+        padding: 0.46rem 0.5rem;
+        font-size: 0.72rem;
+    }
+
+    .auth-card {
+        max-height: 92dvh;
+        overflow-y: auto;
+    }
+
+    [style*="grid-template-columns: repeat(4, 1fr)"],
+    [style*="grid-template-columns: repeat(6, 1fr)"],
+    .resp-grid-4 {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}

@@ -215,7 +215,62 @@ public class MarketDataController {
         } catch (Exception e) {
             log.warn("[MT5 Status Proxy Error] {}", e.getMessage());
         }
-        return ResponseEntity.ok(Map.of("connected", true, "mode", "CLOUD_GATEWAY", "login", 57452535486L, "balance", 100.0, "equity", 100.0, "leverage", 500));
+        String fallbackLogin = readStoredMt5Login();
+        return ResponseEntity.ok(Map.of("connected", false, "mode", "STANDBY_WARMING_UP", "login", fallbackLogin, "balance", 100.0, "equity", 100.0, "leverage", 500));
+    }
+
+    @GetMapping("/mt5/config")
+    public ResponseEntity<?> getMt5Config() {
+        return proxyGetFromDaemon("http://127.0.0.1:8085/api/mt5/config", 6);
+    }
+
+    @PostMapping("/mt5/config")
+    public ResponseEntity<?> updateMt5Config(@RequestBody(required = false) Map<String, Object> body) {
+        return proxyPostToDaemon("http://127.0.0.1:8085/api/mt5/config", body, 25);
+    }
+
+    @PostMapping("/mt5/connect")
+    public ResponseEntity<?> connectMt5(@RequestBody(required = false) Map<String, Object> body) {
+        return proxyPostToDaemon("http://127.0.0.1:8085/api/mt5/connect", body, 25);
+    }
+
+    @GetMapping("/mt5/deals")
+    public ResponseEntity<?> getMt5Deals(@RequestParam(required = false, defaultValue = "90") int days) {
+        return proxyGetFromDaemon("http://127.0.0.1:8085/api/mt5/deals?days=" + days, 10);
+    }
+
+    @PostMapping("/mt5/journal/sync")
+    public ResponseEntity<?> syncMt5JournalToDb(@RequestBody(required = false) Map<String, Object> body) {
+        return proxyPostToDaemon("http://127.0.0.1:8085/api/mt5/journal/sync", body, 15);
+    }
+
+    private String readStoredMt5Login() {
+        try {
+            File f = new File("./data/Excel_Logs/mt5_credentials.json");
+            if (f.exists()) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> cfg = objectMapper.readValue(f, Map.class);
+                Object l = cfg.get("login");
+                if (l != null && !String.valueOf(l).isBlank()) return String.valueOf(l).trim();
+            }
+        } catch (Exception ignored) {}
+        return System.getenv().getOrDefault("MT5_LOGIN", "57452535486");
+    }
+
+    private ResponseEntity<?> proxyGetFromDaemon(String targetUrl, int timeoutSec) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(targetUrl))
+                    .timeout(Duration.ofSeconds(timeoutSec))
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            return ResponseEntity.status(resp.statusCode())
+                    .header("Content-Type", "application/json")
+                    .body(resp.body());
+        } catch (Exception e) {
+            return ResponseEntity.status(502).body(Map.of("success", false, "error", e.getMessage()));
+        }
     }
 
     @GetMapping("/mt5/debug")
@@ -320,11 +375,15 @@ public class MarketDataController {
     }
 
     private ResponseEntity<?> proxyPostToDaemon(String targetUrl, Map<String, Object> body) {
+        return proxyPostToDaemon(targetUrl, body, 10);
+    }
+
+    private ResponseEntity<?> proxyPostToDaemon(String targetUrl, Map<String, Object> body, int timeoutSec) {
         try {
             String jsonPayload = objectMapper.writeValueAsString(body != null ? body : Map.of());
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(targetUrl))
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofSeconds(timeoutSec))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
                     .build();

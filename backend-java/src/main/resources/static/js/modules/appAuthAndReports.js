@@ -105,7 +105,15 @@ window.AppAuth = {
         const modal = document.getElementById('changeCredsModal');
         const err = document.getElementById('changeCredsError');
         const userInp = document.getElementById('changeCredsNewUser');
-        if (userInp) userInp.value = this.currentUser;
+        const curInp = document.getElementById('changeCredsCurrentPass');
+        const newInp = document.getElementById('changeCredsNewPass');
+        const confInp = document.getElementById('changeCredsConfirmPass');
+        if (curInp) curInp.value = '';
+        if (newInp) newInp.value = '';
+        if (confInp) confInp.value = '';
+        if (userInp) {
+            userInp.value = (this.currentUser && this.currentUser !== 'Guest Analyst') ? this.currentUser : 'admin';
+        }
         if (err) err.style.display = 'none';
         if (modal) modal.style.display = 'flex';
     },
@@ -117,14 +125,19 @@ window.AppAuth = {
 
     async handleChangeCredentials(e) {
         e.preventDefault();
-        const curPass = document.getElementById('changeCredsCurrentPass').value;
-        const newUser = document.getElementById('changeCredsNewUser').value;
-        const newPass = document.getElementById('changeCredsNewPass').value;
-        const confirmPass = document.getElementById('changeCredsConfirmPass').value;
+        const curPass = (document.getElementById('changeCredsCurrentPass').value || '').trim();
+        const newUser = (document.getElementById('changeCredsNewUser').value || '').trim();
+        const newPass = (document.getElementById('changeCredsNewPass').value || '').trim();
+        const confirmPass = (document.getElementById('changeCredsConfirmPass').value || '').trim();
         const err = document.getElementById('changeCredsError');
         const btn = document.getElementById('btnSubmitChangeCreds');
 
-        if (newPass && newPass !== confirmPass) {
+        if (!newPass || newPass.length < 3) {
+            err.style.display = 'block';
+            err.textContent = 'رمز عبور جدید باید حداقل ۳ کاراکتر باشد.';
+            return;
+        }
+        if (newPass !== confirmPass) {
             err.style.display = 'block';
             err.textContent = 'تکرار رمز عبور جدید با آن مطابقت ندارد.';
             return;
@@ -138,7 +151,7 @@ window.AppAuth = {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${this.token}`
+                    'Authorization': `Bearer ${this.token || ''}`
                 },
                 body: JSON.stringify({
                     currentPassword: curPass,
@@ -146,21 +159,26 @@ window.AppAuth = {
                     newPassword: newPass
                 })
             });
-            const data = await resp.json();
+            let data = {};
+            try { data = await resp.json(); } catch (_) {}
 
             if (resp.ok) {
+                if (data.token) {
+                    this.token = data.token;
+                    localStorage.setItem('fx_auth_token', this.token);
+                }
                 if (data.username) {
                     this.currentUser = data.username;
                     localStorage.setItem('fx_auth_user', this.currentUser);
                 }
                 this.updateHeaderUI();
                 this.closeChangeCredentialsModal();
-                if (window.showToast) window.showToast('اطلاعات ورود (نام کاربری / رمز عبور) با موفقیت تغییر یافت. ✅', 'success');
+                if (window.showToast) window.showToast('اطلاعات ورود (نام کاربری / رمز عبور) با موفقیت تغییر یافت و ذخیره شد. ✅', 'success');
             } else {
                 err.style.display = 'block';
-                err.textContent = data.error || 'خطا در تغییر اطلاعات کاربری.';
+                err.textContent = data.error || data.message || `خطا در تغییر اطلاعات کاربری (HTTP ${resp.status}).`;
             }
-        } catch (e) {
+        } catch (ex) {
             err.style.display = 'block';
             err.textContent = 'خطا در ارتباط با سرور.';
         } finally {
